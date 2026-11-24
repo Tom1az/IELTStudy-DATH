@@ -125,6 +125,21 @@ Required by the course brief (`proposal_VI.md`) but not built yet. Plan each ite
 
 Several items need schema changes. Send them to the owner as one combined proposal, so there is one migration (`backend/CLAUDE.md`: schema changes need approval).
 
+## Review against the course brief (2026-11-24)
+
+Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (our proposal):
+
+- [x] Deadline notification (brief §4.5): an attempt the time limit closes notifies the learner (`attempt.time_up`)
+- [x] Entry requirements on the course page (brief §4.2): band range, entry level and goal per level
+- [x] Observability (brief §7): `GET /health` with a database check; Render's health check uses it
+- [x] Advanced-component evidence in the product: `/admin/evaluation` (simulation + live click data)
+- [x] Installation guide (brief §8.4): root `README.md`, with the third-party services used (brief §6)
+- [x] Fixed: `server.ts` imported the dev-only `temporal-polyfill`, so the production image could not start
+- [x] Fixed: rate limits keyed on the proxy's address in production (`TRUST_PROXY`, per address and email)
+- [x] Removed: `advanced/` leftovers, the root `package.json`, unused placeholder pages and dead "not available" branches
+- [ ] Our proposal says the BKT parameters are calibrated on EdNet; they are fitted on simulated responses (see `docs/EVALUATION.md`). Either add EdNet data to `ml/fit_bkt.py` or state the change in the final report
+- [ ] Disclose AI assistance in the final report (brief §6)
+
 ## Verification
 
 | Phase | Done when |

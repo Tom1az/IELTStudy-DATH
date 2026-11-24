@@ -40,6 +40,9 @@ test.describe("staff pages", () => {
     await expect(page.getByRole("heading", { name: "Learning results" })).toBeVisible();
     await page.goto("/admin/reports");
     await expect(page.getByRole("heading", { name: "Content reports" })).toBeVisible();
+    await page.goto("/admin/evaluation");
+    await expect(page.getByRole("cell", { name: "BKT recommender (ours)" })).toBeVisible();
+    await expect(page.getByText("Learning gain vs sequential")).toBeVisible();
     await page.goto("/admin/audit");
     await expect(page.getByRole("heading", { name: /audit/i })).toBeVisible();
     await expect(page.getByLabel(/Notifications/)).toBeVisible();

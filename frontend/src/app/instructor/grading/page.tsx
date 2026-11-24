@@ -7,7 +7,6 @@ import type { Submission } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
 import { Avatar, EmptyState, ErrorState, Modal, PageHeader, PageLoader, Pagination, Select, Skeleton, Spinner, StatusPill, TextArea, useToast } from "@/components/ui";
-import { NotAvailable } from "@/components/NotAvailable";
 
 /**
  * The grading queue. Learners' quizzes are marked automatically, so an instructor is here
@@ -160,14 +159,7 @@ export default function GradingPage() {
   const { data, error, loading, reload } = useAsync(() => gradingApi.queue({ courseId, quizId, onlyUngraded, page }), [courseId, quizId, onlyUngraded, page]);
 
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (loading && !data) return <PageLoader label="Loading submissions…" />;
-  if (!data) {
-    return (
-      <NotAvailable eyebrow="Instructor studio" title="Grading">
-        The backend has no grading queue yet. This page starts working as soon as <code>GET /instructor/submissions</code> answers.
-      </NotAvailable>
-    );
-  }
+  if (loading || !data) return <PageLoader label="Loading submissions…" />;
 
   return (
     <div className="mx-auto max-w-6xl">

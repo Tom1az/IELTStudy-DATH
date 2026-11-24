@@ -20,6 +20,8 @@ import quizzesRoute from "./routes/quizzes.ts";
 import skillsRoute from "./routes/skills.ts";
 import uploadsRoute from "./routes/uploads.ts";
 import { corsMiddleware, helmetMiddleware } from "./middlewares/security.ts";
+import { db } from "./prisma/db.ts";
+import packageJson from "../package.json" with { type: "json" };
 import { httpError } from "./utils/http-error.ts";
 import type { HttpError } from "./utils/http-error.ts";
 
@@ -30,9 +32,10 @@ const openapiDoc = YAML.parse(
   fs.readFileSync(new URL("./docs/openapi.yaml", import.meta.url), "utf8"),
 );
 
-// Render (and most hosts) put a proxy in front of the app. Trusting the first hop makes req.ip the
-// client's address, which the rate limits key on.
-app.set("trust proxy", 1);
+// How many proxies sit in front of the app, so req.ip (which the rate limits key on) is the
+// client's address. Render adds one; the frontend's /api/v1 proxy (Vercel) adds another, so
+// production sets TRUST_PROXY=2 (docs/DEPLOYMENT.md).
+app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
 
 // Middlewares, client -> middlewares -> server (handled in controllers)
 if (process.env.NODE_ENV !== "test") app.use(logger("dev"));
@@ -65,6 +68,24 @@ app.use("/api/v1/reports", reportsRouter);
 app.get("/", (req, res) => {
   return res.status(200).json({
     message: "Server is OK!",
+  });
+});
+
+// For the host's health check and monitoring: is the database reachable, and for how long has
+// this process been up. 503 when the database doesn't answer.
+app.get("/health", async (req, res) => {
+  let database: "ok" | "down" = "ok";
+  try {
+    await db.runtime().execute(db.raw.sql`SELECT 1`.affectedCount().build());
+  } catch (err) {
+    database = "down";
+    console.error("Health check: database unreachable:", err instanceof Error ? err.message : err);
+  }
+  return res.status(database === "ok" ? 200 : 503).json({
+    status: database === "ok" ? "ok" : "degraded",
+    database,
+    uptimeSeconds: Math.round(process.uptime()),
+    version: packageJson.version,
   });
 });
 

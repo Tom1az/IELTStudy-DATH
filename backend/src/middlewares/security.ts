@@ -1,7 +1,7 @@
 // helmet (security headers), CORS and rate limits for the auth endpoints.
 import cors from "cors";
-import type { RequestHandler } from "express";
-import { rateLimit } from "express-rate-limit";
+import type { Request, RequestHandler } from "express";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 
 // The frontend normally calls the API through its own origin (Next.js rewrites), which needs no
@@ -31,20 +31,31 @@ const limitsOff = () =>
   process.env.RATE_LIMIT_DISABLED === "1" ||
   (process.env.NODE_ENV === "test" && process.env.RATE_LIMIT_IN_TESTS !== "1");
 
-const limiter = (windowMinutes: number, limit: number): RequestHandler =>
+// The client's address (ipKeyGenerator groups an IPv6 /56, so one client can't rotate through
+// addresses), plus the email for the endpoints that take one. Counting per address and email
+// means several learners behind one school or office network don't lock each other out, while
+// guessing one account's password from one address is still limited.
+const keyOf = (withEmail: boolean) => (req: Request) => {
+  const ip = ipKeyGenerator(req.ip ?? "unknown");
+  const email = withEmail && typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  return email ? `${ip}|${email}` : ip;
+};
+
+const limiter = (windowMinutes: number, limit: number, withEmail = false): RequestHandler =>
   rateLimit({
     windowMs: windowMinutes * 60 * 1000,
     limit,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    keyGenerator: keyOf(withEmail),
     skip: limitsOff,
     handler: (_req, res) => {
       res.status(429).json({ error: { message: "Too many requests, please try again later" } });
     },
   });
 
-// 10 login attempts per 15 minutes per IP
-export const loginLimiter = limiter(15, 10);
-// 5 reset emails and 10 reset attempts per hour per IP
-export const forgotPasswordLimiter = limiter(60, 5);
+// 10 login attempts per 15 minutes per address and email
+export const loginLimiter = limiter(15, 10, true);
+// 5 reset emails per hour per address and email, 10 reset attempts per hour per address
+export const forgotPasswordLimiter = limiter(60, 5, true);
 export const resetPasswordLimiter = limiter(60, 10);

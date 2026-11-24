@@ -1,6 +1,6 @@
 import type { AccountStatus, Course, Paginated, Role, SkillCategory, User } from "@/lib/types";
 import type { BackendAdminStats, BackendCourse, BackendLesson, BackendSkill, BackendUser } from "./backend-types";
-import { backendRequest, optional } from "./client";
+import { backendRequest } from "./client";
 import type { PageMeta } from "./client";
 import { lessonCategory, toCourse, toSkillCategories, toUser } from "./mappers";
 
@@ -17,6 +17,27 @@ export interface AdminCourse extends Course {
 }
 
 export type AdminStats = BackendAdminStats;
+
+type StrategyName = "hybrid" | "sequential" | "popularity";
+
+/** `GET /admin/evaluation`: the recommender's simulated comparison and its live click data. */
+export interface RecommenderEvaluation {
+  simulation: {
+    seed: number;
+    learners: number;
+    maxSteps: number;
+    strategies: Record<StrategyName, { normalizedGain: number; precisionAt3: number; mrr: number; censoredTimeMinutes: number; reachedMasteryRate: number }>;
+    targets: {
+      learningGainVsSequentialPercent: number | null;
+      learningGainTargetPercent: number;
+      learningGainMet: boolean;
+      timeReductionVsSequentialPercent: number | null;
+      timeReductionTargetPercent: number;
+      timeReductionMet: boolean;
+    };
+  };
+  live: { recommendationsServed: number; batches: number; clicked: number; clickThroughRatePercent: number | null; mrr: number | null };
+}
 
 /** `AuditEntry` in `backend/src/docs/openapi.yaml` (`GET /admin/audit`). */
 interface BackendAuditEntry {
@@ -135,6 +156,13 @@ export const adminApi = {
     return toCourse(res.course);
   },
 
+  /** The evidence for the advanced component, run on the server (deterministic for a seed). */
+  async evaluation(params: { seed?: number; learners?: number } = {}): Promise<RecommenderEvaluation> {
+    const query = new URLSearchParams({ seed: String(params.seed ?? 42), learners: String(params.learners ?? 200) });
+    const res = await backendRequest<{ evaluation: RecommenderEvaluation }>("GET", `/admin/evaluation?${query}`);
+    return res.evaluation;
+  },
+
   /** Users, courses, enrolments and attempts, counted by the API. */
   async stats(): Promise<AdminStats> {
     const res = await backendRequest<{ stats: BackendAdminStats }>("GET", "/admin/stats");
@@ -146,15 +174,13 @@ export const adminApi = {
    * returns the matching rows and the paging is done here, so the two filters can be
    * combined without another round trip.
    *
-   * Null if the backend has no audit route (an old deploy); the page then says so.
    */
-  async audit(params: { action?: string; actorId?: string; page?: number; pageSize?: number } = {}): Promise<AuditPage | null> {
+  async audit(params: { action?: string; actorId?: string; page?: number; pageSize?: number } = {}): Promise<AuditPage> {
     const query = new URLSearchParams();
     if (params.action && params.action !== "all") query.set("action", params.action);
     if (params.actorId && params.actorId !== "all") query.set("actorId", params.actorId);
     const qs = query.toString();
-    const res = await optional(() => backendRequest<{ entries: BackendAuditEntry[] }>("GET", `/admin/audit${qs ? `?${qs}` : ""}`));
-    if (!res) return null;
+    const res = await backendRequest<{ entries: BackendAuditEntry[] }>("GET", `/admin/audit${qs ? `?${qs}` : ""}`);
 
     const rows = res.entries.map(toAuditEntry);
     rows.sort((a, b) => b.at.localeCompare(a.at));

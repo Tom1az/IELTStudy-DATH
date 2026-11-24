@@ -10,6 +10,7 @@ import { assertCanOpenLesson } from "./gating.ts";
 import { checkAnswerShape, isAnswerCorrect } from "./grading.ts";
 import type { Answer } from "./grading.ts";
 import { lockLearner } from "./learner-lock.ts";
+import { notify } from "./notifications.ts";
 import type { Json } from "./questions.ts";
 import { loadQuizQuestions } from "./quiz-views.ts";
 import type { QuestionRow } from "./quiz-views.ts";
@@ -94,6 +95,7 @@ const finishAttempt = async (
   attempt: OpenAttempt,
   graded: GradedResponse[],
   close: { completedAt: Temporal.Instant; totalScore: number; maxScore: number },
+  afterClose?: (txOrm: typeof db.orm.public) => Promise<void>,
 ) => {
   return db.transaction(async (tx) => {
     const txOrm = tx.orm.public;
@@ -112,6 +114,7 @@ const finishAttempt = async (
     if (changes.length > 0) {
       await generateRecommendationRows(txOrm, attempt.userId, attempt.attemptId);
     }
+    if (afterClose) await afterClose(txOrm);
 
     return (await txOrm.QuizAttempts.first({ attemptId: attempt.attemptId }))!;
   });
@@ -167,11 +170,19 @@ export const closeAttemptIfTimeIsUp = async (attempt: OpenAttempt) => {
   });
   const { graded, totalScore } = gradeResponses(byId, valid);
 
-  const closed = await finishAttempt(attempt, graded, {
-    completedAt: Temporal.Instant.fromEpochMilliseconds(deadlineMs),
-    totalScore,
-    maxScore: questions.length,
-  });
+  const closed = await finishAttempt(
+    attempt,
+    graded,
+    { completedAt: Temporal.Instant.fromEpochMilliseconds(deadlineMs), totalScore, maxScore: questions.length },
+    // The time limit is the quiz's deadline: tell the learner it was closed and graded for them
+    (txOrm) =>
+      notify(txOrm, attempt.userId, {
+        type: "attempt.time_up",
+        title: `Time ran out on "${quiz.title}"`,
+        body: `Your saved answers were graded: ${totalScore} of ${questions.length} correct.`,
+        link: `/practice/result/${attempt.attemptId}`,
+      }),
+  );
   return closed !== null;
 };
 

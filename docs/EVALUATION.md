@@ -25,6 +25,10 @@ with `--responses` and commit both JSON files. CI checks that the two copies mat
 
 ## 2. Recommender vs baselines (simulation)
 
+The same run is available in the product: **Admin → Recommender evaluation** (`GET /admin/evaluation`),
+with a choice of seed and cohort size. That page also shows live data from the recommendations
+log: how many recommendations were served and opened, and the MRR of the opened items.
+
 `cd backend && npm run eval` runs `src/eval/simulator.ts` with seed 42, 200 simulated learners and
 40 steps each, using the fitted parameters. It compares three strategies:
 
@@ -73,7 +77,7 @@ The first request after the service wakes takes about a minute.
 
 | Suite | Count | Command |
 | --- | --- | --- |
-| Backend unit + integration (real Postgres) | 255 tests, 27 files | `cd backend && npm test` |
+| Backend unit + integration (real Postgres) | 257 tests, 27 files | `cd backend && npm test` |
 | Frontend unit | 18 tests | `cd frontend && npm test` |
 | End-to-end (Playwright, desktop + mobile) | 14 tests | `cd frontend && npm run test:e2e` (backend running, seed loaded, `RATE_LIMIT_DISABLED=1`) |
 

@@ -1,5 +1,4 @@
 import type { Request, Response } from "express";
-import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { buildAttemptResult, buildAttemptSummaries, toAttempt } from "../services/attempt-views.ts";
 import {
@@ -16,6 +15,7 @@ import { buildQuiz } from "../services/quiz-views.ts";
 import { httpError } from "../utils/http-error.ts";
 import { pageMeta, pageWindow } from "../utils/pagination.ts";
 import type { PageQuery } from "../utils/pagination.ts";
+import { allOf } from "../utils/where.ts";
 
 const orm = db.orm.public;
 
@@ -84,14 +84,11 @@ const listMyAttempts = async (req: Request, res: Response) => {
 
   // Only the filters that were given go into the WHERE clause
   const query = orm.QuizAttempts.where((a) =>
-    and(
+    allOf(
       a.userId.eq(userId),
-      quizId !== undefined ? a.quizId.eq(quizId) : a.attemptId.isNotNull(),
-      status === "completed"
-        ? a.completedAt.isNotNull()
-        : status === "in_progress"
-          ? a.completedAt.isNull()
-          : a.attemptId.isNotNull(),
+      quizId !== undefined && a.quizId.eq(quizId),
+      status === "completed" && a.completedAt.isNotNull(),
+      status === "in_progress" && a.completedAt.isNull(),
     ),
   );
   const { limit, offset } = pageWindow(paging);

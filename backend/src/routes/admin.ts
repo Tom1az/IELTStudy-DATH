@@ -30,6 +30,12 @@ router.get("/stats", adminController.getStats);
 
 router.get("/audit", validateQuery(schemas.auditQuerySchema), adminController.listAudit);
 
+router.get(
+  "/evaluation",
+  validateQuery(schemas.evaluationQuerySchema),
+  adminController.getRecommenderEvaluation,
+);
+
 // The moderation queue
 router.get("/reports", validateQuery(schemas.reportListQuerySchema), discussionController.getReports);
 router.patch(

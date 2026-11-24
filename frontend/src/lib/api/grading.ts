@@ -1,6 +1,6 @@
 import type { Paginated } from "@/lib/types";
 import type { BackendAnswer, BackendAnswerKey, BackendAttemptResult, BackendResponseResult } from "./backend-types";
-import { backendRequest, optional } from "./client";
+import { backendRequest } from "./client";
 
 /**
  * Instructor grading: the queue of submitted attempts, one attempt with its answers, and
@@ -14,8 +14,7 @@ import { backendRequest, optional } from "./client";
  *   PUT  /instructor/submissions/{attemptId}/feedback  { comment, totalScore } -> { feedback }
  *   GET  /attempts/{attemptId}/feedback              -> { feedback }   (the learner's own view)
  *
- * The reads go through `optional()`, so a backend without these routes (an old deploy) shows
- * the "not available" card instead of an error.
+ * Instructors and admins see the queue; learners read their own feedback.
  */
 
 /* ───────── Backend shapes (proposed contract) ───────── */
@@ -155,13 +154,12 @@ export const gradingApi = {
    * newest first. The filters are built from the rows, so they can only offer a course
    * or quiz that actually has submissions. Paging runs here, like the admin tables.
    */
-  async queue(params: { courseId?: string; quizId?: string; onlyUngraded?: boolean; page?: number; pageSize?: number } = {}): Promise<SubmissionQueue | null> {
+  async queue(params: { courseId?: string; quizId?: string; onlyUngraded?: boolean; page?: number; pageSize?: number } = {}): Promise<SubmissionQueue> {
     const query = new URLSearchParams();
     if (params.courseId && params.courseId !== "all") query.set("courseId", params.courseId);
     if (params.quizId && params.quizId !== "all") query.set("quizId", params.quizId);
     const qs = query.toString();
-    const res = await optional(() => backendRequest<{ submissions: BackendSubmission[] }>("GET", `/instructor/submissions${qs ? `?${qs}` : ""}`));
-    if (!res) return null;
+    const res = await backendRequest<{ submissions: BackendSubmission[] }>("GET", `/instructor/submissions${qs ? `?${qs}` : ""}`);
 
     const all = res.submissions.map(toSubmission);
     all.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
@@ -185,11 +183,8 @@ export const gradingApi = {
   },
 
   /** One submitted attempt: every answer the learner gave, next to the expected one. */
-  async submission(attemptId: string): Promise<SubmissionDetail | null> {
-    const res = await optional(() =>
-      backendRequest<{ result: BackendAttemptResult; submission: BackendSubmission }>("GET", `/instructor/submissions/${attemptId}`),
-    );
-    if (!res) return null;
+  async submission(attemptId: string): Promise<SubmissionDetail> {
+    const res = await backendRequest<{ result: BackendAttemptResult; submission: BackendSubmission }>("GET", `/instructor/submissions/${attemptId}`);
     return {
       submission: toSubmission(res.submission),
       answers: toAnswers(res.result.responses),
@@ -214,9 +209,8 @@ export const gradingApi = {
    * most). The whole list comes back in one call and the page filters it, the same way the
    * admin tables work.
    */
-  async learners(): Promise<InstructorLearner[] | null> {
-    const res = await optional(() => backendRequest<{ learners: BackendInstructorLearner[] }>("GET", "/instructor/learners"));
-    if (!res) return null;
+  async learners(): Promise<InstructorLearner[]> {
+    const res = await backendRequest<{ learners: BackendInstructorLearner[] }>("GET", "/instructor/learners");
 
     const list = res.learners.map((row) => {
       const courses = row.courses.map((c) => ({
@@ -242,7 +236,7 @@ export const gradingApi = {
 
   /** The feedback on my own attempt, shown under the score on the result page. */
   async myFeedback(attemptId: string): Promise<AttemptFeedback | null> {
-    const res = await optional(() => backendRequest<{ feedback: BackendFeedback | null }>("GET", `/attempts/${attemptId}/feedback`));
-    return res ? toFeedback(res.feedback) : null;
+    const res = await backendRequest<{ feedback: BackendFeedback | null }>("GET", `/attempts/${attemptId}/feedback`);
+    return toFeedback(res.feedback);
   },
 };

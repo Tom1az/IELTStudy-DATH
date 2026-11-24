@@ -1,8 +1,8 @@
 // The admin audit log (contract: GET /admin/audit). `audit` runs inside the caller's transaction,
 // so an entry exists exactly when the change it records was saved.
-import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { varchar } from "../utils/db-types.ts";
+import { allOf } from "../utils/where.ts";
 
 type Orm = typeof db.orm.public;
 
@@ -46,9 +46,9 @@ export const audit = async (
 export const listAuditEntries = async (filters: { action?: string; actorId?: number }) => {
   const orm = db.orm.public;
   const rows = await orm.AdminAuditLogs.where((a) =>
-    and(
-      filters.action ? a.action.eq(varchar<64>(filters.action)) : a.auditId.isNotNull(),
-      filters.actorId !== undefined ? a.actorId.eq(filters.actorId) : a.auditId.isNotNull(),
+    allOf(
+      filters.action && a.action.eq(varchar<64>(filters.action)),
+      filters.actorId !== undefined && a.actorId.eq(filters.actorId),
     ),
   )
     .orderBy([(a) => a.createdAt.desc(), (a) => a.auditId.desc()])

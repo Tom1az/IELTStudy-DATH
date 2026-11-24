@@ -196,6 +196,11 @@ const schemas = {
     ...pageQuery,
   }),
 
+  evaluationQuerySchema: Joi.object().keys({
+    seed: Joi.number().integer().min(1).max(1_000_000).default(42),
+    learners: Joi.number().integer().min(20).max(500).default(200),
+  }),
+
   auditQuerySchema: Joi.object().keys({
     action: Joi.string().trim().max(64),
     actorId: Joi.number().integer().positive(),

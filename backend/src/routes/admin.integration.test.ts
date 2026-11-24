@@ -417,3 +417,39 @@ describe("GET /api/v1/admin/stats: completion and learning", () => {
     expect(res.body.stats.learning.byCategory).toHaveLength(4);
   });
 });
+
+describe("GET /api/v1/admin/evaluation", () => {
+  it("returns the simulated comparison with the targets, and live click data", async () => {
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const { user: learner } = await createTestUser();
+    const skill = await db.orm.public.Skills.create({ skillCode: "EVAL_A" as never, name: "A" as never, category: "reading", description: null });
+    const { user: instructor } = await createTestUser({ role: "instructor" });
+    const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
+    const lesson = await createTestLesson({ courseId: course.courseId });
+    const rec = await db.orm.public.Recommendations.create({
+      userId: learner.userId, skillId: skill.skillId, lessonId: lesson.lessonId, quizId: null, sourceAttemptId: null,
+      masteryProb: 0.2, rank: 2, score: 0.5, rationale: "x",
+    });
+    await db.orm.public.Recommendations.where({ recommendationId: rec.recommendationId }).update({ clickedAt: Temporal.Now.instant() });
+
+    const res = await request(app).get("/api/v1/admin/evaluation?learners=50").set("Authorization", authHeader(admin.userId));
+    expect(res.status).toBe(200);
+    const { simulation, live } = res.body.evaluation;
+    expect(Object.keys(simulation.strategies).sort()).toEqual(["hybrid", "popularity", "sequential"]);
+    expect(simulation).toMatchObject({ seed: 42, learners: 50, maxSteps: 40 });
+    expect(typeof simulation.targets.learningGainMet).toBe("boolean");
+    expect(live).toEqual({ recommendationsServed: 1, batches: 1, clicked: 1, clickThroughRatePercent: 100, mrr: 0.5 });
+
+    expect((await request(app).get("/api/v1/admin/evaluation?learners=5000").set("Authorization", authHeader(admin.userId))).status).toBe(400);
+    expect((await request(app).get("/api/v1/admin/evaluation").set("Authorization", authHeader(learner.userId))).status).toBe(403);
+  });
+});
+
+describe("GET /health", () => {
+  it("reports the database as reachable", async () => {
+    const res = await request(app).get("/health");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: "ok", database: "ok" });
+    expect(typeof res.body.uptimeSeconds).toBe("number");
+  });
+});

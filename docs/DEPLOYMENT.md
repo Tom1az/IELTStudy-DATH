@@ -37,6 +37,7 @@ Until the setup below is done, the CD workflow skips itself and only CI runs.
    | `APP_URL` | the Vercel URL, for links in emails (no trailing slash) |
    | `MAIL_API_KEY`, `MAIL_FROM` | from Brevo (section 5). Without them the reset link is only logged |
    | `CORS_ORIGINS` | leave empty: the frontend calls the API through its own `/api/v1` proxy |
+   | `TRUST_PROXY` | `2` (set by the Blueprint): Render's proxy plus Vercel's, so rate limits see each user's own address |
 
 3. Open Settings and copy the Deploy Hook URL.
 
@@ -93,6 +94,6 @@ The first staging deploy migrates the empty database and runs `npm run seed` the
 
 ## After a deploy
 
-Render deploys in the background after the hook returns, so a green CD run means the deploy started. Check `https://<service>.onrender.com/` and log in on the Vercel URL.
+Render deploys in the background after the hook returns, so a green CD run means the deploy started. Check `https://<service>.onrender.com/health` (it answers 503 if the database is unreachable; Render also uses it as the health check) and log in on the Vercel URL.
 
 To change the Node version, update `.node-version` and `backend/Dockerfile` together.

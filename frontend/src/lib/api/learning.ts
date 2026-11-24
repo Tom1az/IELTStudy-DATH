@@ -124,7 +124,7 @@ export interface DashboardData {
   overall: number | null;
   courses: { course: Course; status: Enrollment["status"]; perSkill: { skill: SkillCategory; done: number; total: number }[]; pct: number }[];
   /** Null while `GET /recommendations` is not built (Phase 3). */
-  upNext: Recommendation[] | null;
+  upNext: Recommendation[];
   recent: { attemptId: string; quizId: string; title: string; score: number; max: number; completedAt: string }[];
   inProgressAttempt?: { quizId: string; total: number };
 }
@@ -387,7 +387,7 @@ export const lessonApi = {
 
 export const meApi = {
   /** My skill map (BKT mastery per skill). */
-  mastery(): Promise<MasteryData | null> {
+  mastery(): Promise<MasteryData> {
     return loadMastery();
   },
 
@@ -456,8 +456,8 @@ export const meApi = {
     return {
       user,
       continue: cont,
-      bands: mastery?.bands ?? null,
-      overall: mastery?.overall ?? null,
+      bands: mastery.bands,
+      overall: mastery.overall,
       courses,
       upNext,
       recent,

@@ -144,3 +144,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t ieltstudy-backend backend
+      # The image installs production dependencies only: start it, so a runtime import of a
+      # dev-only package fails here instead of on Render
+      - name: Start the backend image
+        run: |
+          docker run -d --name api -p 3000:3000 -e JWT_SECRET=ci -e DATABASE_URL=postgresql://none:none@localhost:1/none ieltstudy-backend
+          for i in $(seq 1 20); do curl -sf http://localhost:3000/ > /dev/null && exit 0; sleep 1; done
+          docker logs api; exit 1

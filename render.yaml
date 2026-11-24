@@ -10,7 +10,7 @@ services:
     region: singapore
     branch: main
     autoDeployTrigger: "off"
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
         sync: false
@@ -30,6 +30,8 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      - key: TRUST_PROXY
+        value: "2"
 
   - type: web
     name: ieltstudy-backend-staging
@@ -40,7 +42,7 @@ services:
     region: singapore
     branch: develop
     autoDeployTrigger: "off"
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
         sync: false
@@ -60,3 +62,5 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      - key: TRUST_PROXY
+        value: "2"
