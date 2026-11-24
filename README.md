@@ -87,6 +87,9 @@ builds the Docker image on every push and pull request.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r ml/requirements.txt
 python ml/fit_bkt.py          # writes ml/output/bkt_params.json and backend/src/config/bkt-params.json
+# Calibrated on EdNet-KT1 (download it into ml/data/ first, see ml/README.md):
+python ml/fit_bkt.py --ednet-kt1 ml/data/EdNet-KT1/KT1 \
+                     --ednet-questions ml/data/EdNet-Contents/contents/questions.csv
 ```
 
 ## Third-party services and libraries
@@ -98,6 +101,7 @@ python ml/fit_bkt.py          # writes ml/output/bkt_params.json and backend/src
 | Vercel | frontend hosting |
 | Brevo | password-reset email (HTTP API) |
 | pyBKT | fitting the BKT parameters offline |
+| EdNet-KT1 (Riiid, research data set) | calibrating the simulated learners (not redistributed in this repository) |
 | Express, Prisma 8, Joi, helmet, express-rate-limit, Next.js, Tailwind CSS, lucide-react, Playwright, Vitest | see each `package.json` |
 
 Course content in the seed was written for this project.

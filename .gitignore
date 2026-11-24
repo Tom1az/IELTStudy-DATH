@@ -23,3 +23,6 @@ advanced/.DS_Store
 
 # Course brief: lists every student's name, ID and email, so it stays out of the repository
 proposal_VI.pdf
+
+# Downloaded data sets (EdNet is about 780,000 files); see ml/README.md
+ml/data/

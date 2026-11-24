@@ -23,6 +23,16 @@ The fit recovers the parameters that generated the data. This shows that the pip
 the export work. It does not measure real learners. Once enough real responses exist, refit
 with `--responses` and commit both JSON files. CI checks that the two copies match.
 
+**EdNet calibration** (`--ednet-kt1`, `--ednet-questions`; `ml/README.md`). pyBKT fits each
+TOEIC part on a sample of EdNet-KT1 users. Listening skills take the mean of parts 1–4,
+Writing skills parts 5–6, Reading part 7, and Speaking all parts. Those means pull the
+simulation's generating parameters halfway (`--ednet-weight 0.5`). The loader and the
+calibration were checked on a synthetic data set in the EdNet-KT1 layout (400 users, 16,331
+answers). pyBKT recovered most of each part's generating parameters within 0.03. The largest gaps
+were in part 1 (`pInit` 0.55 vs 0.60, `pGuess` 0.33 vs 0.25) and part 4 (`pInit` 0.26 vs 0.35). The committed parameters are
+**not yet** EdNet-calibrated: download EdNet and run the command, then record the per-part table
+(`data.ednet.parts` in the JSON) here.
+
 ## 2. Recommender vs baselines (simulation)
 
 The same run is available in the product: **Admin → Recommender evaluation** (`GET /admin/evaluation`),

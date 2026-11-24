@@ -137,7 +137,8 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Fixed: `server.ts` imported the dev-only `temporal-polyfill`, so the production image could not start
 - [x] Fixed: rate limits keyed on the proxy's address in production (`TRUST_PROXY`, per address and email)
 - [x] Removed: `advanced/` leftovers, the root `package.json`, unused placeholder pages and dead "not available" branches
-- [ ] Our proposal says the BKT parameters are calibrated on EdNet; they are fitted on simulated responses (see `docs/EVALUATION.md`). Either add EdNet data to `ml/fit_bkt.py` or state the change in the final report
+- [x] EdNet calibration in `ml/fit_bkt.py` (`--ednet-kt1`, `--ednet-questions`), as the proposal plans; tested on a synthetic data set in the EdNet-KT1 layout
+- [ ] Download EdNet-KT1 + EdNet-Contents into `ml/data/`, run the calibrated fit and commit the new parameters (both JSON files)
 - [ ] Disclose AI assistance in the final report (brief §6)
 
 ## Verification
