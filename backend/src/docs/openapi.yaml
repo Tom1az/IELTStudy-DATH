@@ -1105,14 +1105,14 @@ paths:
         - Each answer must fit its question type: a string, or for `matching` an object of item id → choice id (400 otherwise).
         - Grading: option ids and `true`/`false`/`not_given` must match exactly; gap-fill answers match any accepted answer,
           ignoring case and extra spaces; `matching` is all or nothing (every item right, and no extra items).
-        - The server grades the answers; the client never sends `isCorrect`. Grading and logging happen in one transaction. The mastery update runs
-          afterwards in the Advanced service, so it can fail without losing the grade; `GET /attempts/{attemptId}` retries it.
+        - The server grades the answers; the client never sends `isCorrect`. Grading, logging and the BKT mastery update happen in one transaction,
+          so they are saved together or not at all. The recommendations are made right after it commits; if that step fails, `GET /attempts/{attemptId}` makes them.
         - Submitting twice returns 409.
         - Time limit: a submit after the limit plus the 30-second grace period returns 409, and the attempt is closed with score 0.
           The diagnostic is exempt. The client should send its answers when its own timer reaches zero. An attempt that is never submitted
           is closed the same way the next time it is opened (see startAttempt and getAttempt).
 
-        `masteryChanges` and `recommendations` are empty until Phase 3.
+        `masteryChanges` lists the skills this attempt moved (empty for an attempt without answers); `recommendations` are the next steps made from them.
       requestBody:
         required: true
         content:
@@ -1206,6 +1206,36 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Mastery" }
                   message: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /me/mastery/history:
+    get:
+      tags: [Dashboard]
+      operationId: getMyMasteryHistory
+      summary: My mastery over time (progress chart)
+      description: |
+        Roles: learner. One point per skill per finished attempt, oldest first, rebuilt from `quiz_attempts.mastery_changes`.
+        `skillId` keeps one skill. Empty until I have submitted an attempt with answers.
+      parameters:
+        - name: skillId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: My mastery history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [history, message]
+                properties:
+                  history:
+                    type: array
+                    items: { $ref: "#/components/schemas/MasteryPoint" }
+                  message: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -2277,6 +2307,15 @@ components:
             clickedAt: null
 
     # ----- Dashboard -----
+    MasteryPoint:
+      type: object
+      required: [attemptId, skillId, before, after, completedAt]
+      properties:
+        attemptId: { type: integer }
+        skillId: { type: integer }
+        before: { type: [number, "null"], minimum: 0, maximum: 1, description: Null the first time this skill is measured. }
+        after: { type: number, minimum: 0, maximum: 1 }
+        completedAt: { type: string, format: date-time }
     Mastery:
       type: object
       required: [skillId, skillCode, name, category, masteryProb, observations, updatedAt]

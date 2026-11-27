@@ -1,7 +1,8 @@
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import app from "../app.ts";
+import { db } from "../prisma/db.ts";
 import {
   authHeader,
   createTestCourse,
@@ -14,66 +15,65 @@ import {
   resetDb,
 } from "../test/db.ts";
 
-// A stand-in for the Advanced service's GET /courses/{courseId}/gates, with one locked lesson
-const stubGates = (lockedLessonId: number) => {
-  vi.stubEnv("ADVANCED_SERVICE_URL", "http://advanced.test");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({
-        gates: [{ lessonId: lockedLessonId, locked: true, reason: "Finish the lesson before it" }],
-      }),
-    ),
-  );
-};
+const orm = db.orm.public;
 
+beforeEach(async () => {
+  await resetDb();
+});
+
+// A course with two core lessons. The second one is locked until the first is completed or its
+// skills are mastered (services/gating.ts). The second lesson has a quiz.
 const setUp = async () => {
   const { user: instructor } = await createTestUser({ role: "instructor" });
   const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
-  const lesson = await createTestLesson({ courseId: course.courseId });
   const skill = await createTestSkill();
+  const first = await createTestLesson({
+    courseId: course.courseId,
+    orderIndex: 0,
+    skillIds: [skill.skillId],
+  });
+  const second = await createTestLesson({
+    courseId: course.courseId,
+    orderIndex: 1,
+    skillIds: [skill.skillId],
+  });
   const question = await createTestQuestion({
     createdById: instructor.userId,
     skillIds: [skill.skillId],
   });
   const quiz = await createTestQuiz({
     createdById: instructor.userId,
-    lessonId: lesson.lessonId,
+    lessonId: second.lessonId,
     questionIds: [question.questionId],
   });
   const { user: learner } = await createTestUser();
   await enrollTestUser(learner.userId, course.courseId);
-  return { instructor, lesson, quiz, learner };
+  return { instructor, course, skill, first, second, quiz, learner };
 };
 
-beforeEach(async () => {
-  await resetDb();
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-});
+const complete = (lessonId: number, userId: number) =>
+  request(app)
+    .put(`/api/v1/lessons/${lessonId}/progress`)
+    .set("Authorization", authHeader(userId))
+    .send({ status: "completed" });
 
 describe("locked lessons", () => {
-  it("can't be completed, which would unlock the next lesson", async () => {
-    const { lesson, learner } = await setUp();
-    stubGates(lesson.lessonId);
+  it("can't be completed, which would unlock the one after them", async () => {
+    const { second, learner } = await setUp();
 
-    const res = await request(app)
-      .put(`/api/v1/lessons/${lesson.lessonId}/progress`)
-      .set("Authorization", authHeader(learner.userId))
-      .send({ status: "completed" });
+    const res = await complete(second.lessonId, learner.userId);
 
     expect(res.status).toBe(403);
-    expect(res.body.error.message).toBe("Finish the lesson before it");
+    expect(res.body.error.message).toContain("to unlock");
   });
 
-  it("can't have their quiz opened or started", async () => {
-    const { lesson, quiz, learner } = await setUp();
-    stubGates(lesson.lessonId);
+  it("can't be opened, and can't have their quiz opened or started", async () => {
+    const { second, quiz, learner } = await setUp();
     const asLearner = authHeader(learner.userId);
 
+    const lesson = await request(app)
+      .get(`/api/v1/lessons/${second.lessonId}`)
+      .set("Authorization", asLearner);
     const opened = await request(app)
       .get(`/api/v1/quizzes/${quiz.quizId}`)
       .set("Authorization", asLearner);
@@ -81,55 +81,56 @@ describe("locked lessons", () => {
       .post(`/api/v1/quizzes/${quiz.quizId}/attempts`)
       .set("Authorization", asLearner);
 
+    expect(lesson.status).toBe(403);
     expect(opened.status).toBe(403);
     expect(started.status).toBe(403);
   });
 
-  it("stay open to staff, and to everyone when Advanced is down", async () => {
-    const { instructor, lesson, quiz, learner } = await setUp();
-    stubGates(lesson.lessonId);
+  it("show as locked in the lesson list", async () => {
+    const { course, first, second, learner } = await setUp();
 
-    const asOwner = await request(app)
+    const res = await request(app)
+      .get(`/api/v1/courses/${course.courseId}/lessons`)
+      .set("Authorization", authHeader(learner.userId));
+
+    const byId = new Map(
+      res.body.lessons.map((l: { lessonId: number; locked: boolean }) => [l.lessonId, l.locked]),
+    );
+    expect(byId.get(first.lessonId)).toBeFalsy();
+    expect(byId.get(second.lessonId)).toBe(true);
+  });
+
+  it("stay open to the course's instructor", async () => {
+    const { instructor, quiz } = await setUp();
+
+    const res = await request(app)
       .get(`/api/v1/quizzes/${quiz.quizId}`)
       .set("Authorization", authHeader(instructor.userId));
-    expect(asOwner.status).toBe(200);
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("connection refused");
-      }),
-    );
-    const res = await request(app)
-      .put(`/api/v1/lessons/${lesson.lessonId}/progress`)
-      .set("Authorization", authHeader(learner.userId))
-      .send({ status: "completed" });
     expect(res.status).toBe(200);
   });
-});
 
-describe("recovering a missed mastery update", () => {
-  it("processes an attempt with nothing stored when it is read, then only reads", async () => {
-    const { quiz, learner } = await setUp();
-    const asLearner = authHeader(learner.userId);
-    const started = await request(app)
-      .post(`/api/v1/quizzes/${quiz.quizId}/attempts`)
-      .set("Authorization", asLearner);
-    const attemptId = started.body.attempt.attemptId;
-    // Advanced is not configured yet: the submit is saved without an outcome
-    await request(app)
-      .post(`/api/v1/attempts/${attemptId}/submit`)
-      .set("Authorization", asLearner)
-      .send({ responses: [] });
+  it("unlock when the lesson before them is completed", async () => {
+    const { first, second, learner } = await setUp();
 
-    const fetchMock = vi.fn(async () => Response.json({ masteryChanges: [], recommendations: [] }));
-    vi.stubEnv("ADVANCED_SERVICE_URL", "http://advanced.test");
-    vi.stubGlobal("fetch", fetchMock);
-    await request(app).get(`/api/v1/attempts/${attemptId}`).set("Authorization", asLearner);
+    expect((await complete(first.lessonId, learner.userId)).status).toBe(200);
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      `http://advanced.test/api/v1/mastery/attempts/${attemptId}/process`,
-      expect.objectContaining({ method: "POST" }),
-    );
+    expect((await complete(second.lessonId, learner.userId)).status).toBe(200);
+  });
+
+  it("unlock when the learner has mastered the skills of the lesson before them", async () => {
+    const { second, skill, learner } = await setUp();
+    await orm.UserSkillMastery.create({
+      userId: learner.userId,
+      skillId: skill.skillId,
+      masteryProb: 0.8,
+      observations: 3,
+    });
+
+    const res = await request(app)
+      .get(`/api/v1/lessons/${second.lessonId}`)
+      .set("Authorization", authHeader(learner.userId));
+
+    expect(res.status).toBe(200);
   });
 });

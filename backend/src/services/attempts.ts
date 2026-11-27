@@ -2,13 +2,15 @@
 // (Attempts) and docs/ERD.md ("Rules the database enforces", "One completed diagnostic").
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
-import { assertLessonUnlocked } from "./advanced-client.ts";
 import { isUniqueViolation } from "../utils/db-errors.ts";
 import { httpError } from "../utils/http-error.ts";
 import type { PublicUser } from "../utils/public-user.ts";
 import { checkAnswerShape, isAnswerCorrect } from "./grading.ts";
 import type { Answer } from "./grading.ts";
+import { applyAttemptMastery } from "./bkt.ts";
 import { assertCanStudy } from "./courses.ts";
+import { assertLessonUnlocked } from "./gating.ts";
+import { lockLearner } from "./learner-lock.ts";
 import { loadQuizQuestions } from "./quiz-views.ts";
 import type { QuestionRow } from "./quiz-views.ts";
 import { findVisibleQuiz } from "./quizzes.ts";
@@ -101,18 +103,13 @@ const findOpenAttempt = async (userId: number, quizId: number) => {
 export const startOrResumeAttempt = async (
   quizId: number,
   user: PublicUser,
-  authorization: string | undefined,
 ) => {
   // Same access rule as the quiz's learner view: 404 if the course isn't visible, 403 if the
   // learner isn't enrolled. The diagnostic has no course, so every learner may take it.
   const { quiz, course } = await findVisibleQuiz(quizId, user);
   if (course !== null) {
     await assertCanStudy(course, user);
-    await assertLessonUnlocked(
-      { lessonId: quiz.lessonId!, courseId: course.courseId },
-      user,
-      authorization,
-    );
+    await assertLessonUnlocked({ lessonId: quiz.lessonId!, courseId: course.courseId }, user);
   }
 
   // One completed diagnostic per learner (docs/ERD.md): it seeds their starting mastery
@@ -162,8 +159,17 @@ export const startOrResumeAttempt = async (
 // question_responses row per answer, all in one transaction. Skipped questions get no row and
 // count as wrong. Returns the closed attempt. A late submit never gets here: the controller
 // closes it first (time limit rule: closeAttemptIfTimeIsUp).
+//
+// Phase 3: the learner's BKT mastery is updated in this same transaction (applyAttemptMastery), so
+// the answers, the score and the new mastery commit together or not at all. If the update fails the
+// submit fails (409/500) and the learner can submit again; nothing is half saved.
 export const submitAttempt = async (
-  attempt: { attemptId: number; quizId: number; completedAt: Temporal.Instant | null },
+  attempt: {
+    attemptId: number;
+    userId: number;
+    quizId: number;
+    completedAt: Temporal.Instant | null;
+  },
   responses: SubmittedResponse[],
 ) => {
   if (attempt.completedAt !== null) {
@@ -202,6 +208,10 @@ export const submitAttempt = async (
   }
 
   return db.transaction(async (tx) => {
+    // One writer per learner for mastery and recommendations (see services/learner-lock.ts).
+    // Taken before the attempt row is updated, so every code path locks in the same order.
+    await lockLearner(tx, attempt.userId);
+
     // Close the attempt first, and only if it is still open. This must be ONE SQL statement,
     // UPDATE ... WHERE attempt_id = ? AND completed_at IS NULL, so we use updateAndCount:
     // the ORM's update() reads the matching row first and then updates it by id alone, which
@@ -224,6 +234,10 @@ export const submitAttempt = async (
     for (const row of graded) {
       await tx.orm.public.QuestionResponses.create({ attemptId: attempt.attemptId, ...row });
     }
+
+    // Mastery update. For a diagnostic this is also the cold start: it sets the starting profile.
+    // It stores the changes in quiz_attempts.mastery_changes, so read the row after it.
+    await applyAttemptMastery(tx.orm.public, attempt.attemptId);
 
     // We closed this row a moment ago in this transaction, so it exists
     const closed = await tx.orm.public.QuizAttempts.first({ attemptId: attempt.attemptId });

@@ -4,6 +4,7 @@ import logger from "morgan";
 import swaggerUi from "swagger-ui-express";
 import YAML from "yaml";
 
+import adaptiveRoute from "./routes/adaptive.ts";
 import adminRoute from "./routes/admin.ts";
 import attemptsRoute from "./routes/attempts.ts";
 import authRoute from "./routes/auth.ts";
@@ -36,6 +37,9 @@ app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openapiDoc));
 
 // Routes
 app.use("/api/v1/auth", authRoute);
+// Phase 3 (mastery, recommendations). Keep this ABOVE the /me router: it owns /me/mastery, and
+// meRoute runs `authenticate` for every /me/* path before it finds out it has no match.
+app.use("/api/v1", adaptiveRoute);
 app.use("/api/v1/me", meRoute);
 app.use("/api/v1/skills", skillsRoute);
 app.use("/api/v1/courses", coursesRoute);

@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { buildAttemptResult, buildAttemptSummaries, toAttempt } from "../services/attempt-views.ts";
-import { fetchAttemptOutcome, processAttemptWithAdvanced } from "../services/advanced-client.ts";
+import { buildAttemptOutcome } from "../services/attempt-outcome.ts";
 import {
   closeAttemptIfTimeIsUp,
   findOwnAttempt,
@@ -20,7 +20,6 @@ const startAttempt = async (req: Request, res: Response) => {
   const { attempt, quiz, created } = await startOrResumeAttempt(
     req.value!.params!.quizId,
     req.user!,
-    req.headers.authorization,
   );
 
   return res.status(created ? 201 : 200).json({
@@ -39,21 +38,13 @@ const submitMyAttempt = async (req: Request, res: Response) => {
     throw httpError(409, "Time is up: this attempt was closed");
   }
 
+  // The BKT mastery update already ran inside this transaction (services/attempts.ts)
   const closed = await submitAttempt(attempt, responses);
   const result = await buildAttemptResult(closed);
-
-  // Phase 3: ask the Advanced service to update the learner's BKT mastery and recommendations.
-  // The submit is already saved, so if Advanced is unavailable the lists simply stay empty.
-  const advanced = await processAttemptWithAdvanced(closed.attemptId, req.headers.authorization);
+  const outcome = await buildAttemptOutcome(closed);
 
   return res.status(200).json({
-    result: advanced
-      ? {
-          ...result,
-          masteryChanges: advanced.masteryChanges,
-          recommendations: advanced.recommendations,
-        }
-      : result,
+    result: { ...result, ...outcome },
     message: "Attempt submitted",
   });
 };
@@ -67,26 +58,13 @@ const getAttempt = async (req: Request, res: Response) => {
   }
   const result = await buildAttemptResult(attempt);
 
-  // A submitted attempt was normally processed by the Advanced service at submit time: read back
-  // what it stored, so the post-quiz review still shows the skill changes and recommendations.
-  // Nothing stored means Advanced was down then, so process it now. Advanced applies an attempt
-  // once and ignores one with no answers, so this is safe to repeat on every read.
-  let advanced = null;
-  if (attempt.completedAt !== null) {
-    advanced =
-      attempt.masteryChanges === null
-        ? await processAttemptWithAdvanced(attempt.attemptId, req.headers.authorization)
-        : await fetchAttemptOutcome(attempt.attemptId, req.headers.authorization);
-  }
+  // A submitted attempt carries the skill changes stored at submit time; buildAttemptOutcome reads
+  // them back so the post-quiz review shows them again. An attempt with nothing stored (submitted
+  // before the port) is processed now, once.
+  const outcome = await buildAttemptOutcome(attempt);
 
   return res.status(200).json({
-    result: advanced
-      ? {
-          ...result,
-          masteryChanges: advanced.masteryChanges,
-          recommendations: advanced.recommendations,
-        }
-      : result,
+    result: { ...result, ...outcome },
     message: "Attempt",
   });
 };
