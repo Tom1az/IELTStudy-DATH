@@ -1,0 +1,24 @@
+Restore the database (Linux):
+
+`createdb {your_db_name}`
+`pg_restore -d {your_db_name} -v ieltstudy_MockTest.dump`
+
+Example 
+
+createdb ieltstudy
+pg_restore -d {your_db_name} -v ieltstudy_MockTest.dump
+
+
+---
+
+Current limitations:
+
+// Locked content: a quiz changes only while its course is draft or rejected (the diagnostic has
+// no course), and never once learners have attempted it
+
+-> A course can never be changed / added new content once a learner taken that course
+
+// Archived courses cannot be changed to draft state
+// Archived courses cannot be deleted
+
+// No implimentation to delete a course
