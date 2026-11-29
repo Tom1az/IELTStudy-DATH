@@ -72,7 +72,12 @@ export interface HistoryRow {
   attemptId: string;
   quiz: { id: string; title: string; skill: SkillCategory | null };
   courseLevelName: string;
+  /** The score to show: the instructor's adjusted score when there is one. */
   score: number;
+  /** The automatic score, kept so the table can show what was adjusted. */
+  autoScore: number;
+  /** True when an instructor changed this attempt's score by hand. */
+  adjusted: boolean;
   max: number;
   completedAt: string;
   kind: "practice" | "placement";
@@ -92,6 +97,11 @@ export interface Placement {
 export interface SaveOutcome {
   where: "server" | "device";
   at: string;
+  /**
+   * The backend was already holding a newer save (another tab or device), so it ignored this
+   * one. Nothing from such a response may be written over what this tab has.
+   */
+  stale?: boolean;
 }
 
 /* ───────── Shared loaders ───────── */
@@ -113,13 +123,24 @@ async function loadLesson(lessonId: number | string): Promise<BackendLessonDetai
 
 const minutesOf = (seconds: number | null) => (seconds ? Math.round(seconds / 60) : 0);
 
+/**
+ * The score a learner is shown. `totalScore` is what the automatic marking gave;
+ * `finalScore` is the instructor's override when there is one, and the same number otherwise.
+ * Every screen shows `finalScore`.
+ */
+const shownScore = (a: BackendAttempt) => a.finalScore ?? a.totalScore ?? 0;
+
+/** True when an instructor changed the score by hand. */
+const isAdjusted = (a: BackendAttempt) =>
+  a.totalScore !== null && a.finalScore !== null && a.finalScore !== a.totalScore;
+
 /* ───────── Answers in progress ───────── */
 
 /**
  * Answers are autosaved to the backend while the quiz is open, so a learner can finish on
  * another device or after a crash:
  *
- *   PUT /attempts/{attemptId}/answers  { responses, remainingSeconds } -> { savedAt }
+ *   PUT /attempts/{attemptId}/answers  { responses, remainingSeconds, clientSeq } -> { savedAt, stale }
  *   GET /attempts/{attemptId}/answers  -> { responses, remainingSeconds, savedAt }
  *
  * This browser keeps its own copy as well. It is what the player falls back to when the
@@ -131,6 +152,8 @@ const draftKey = (attemptId: string) => `ieltstudy.attempt.${attemptId}`;
 interface Draft {
   answers: Record<string, string>;
   remainingSeconds?: number;
+  /** The last `clientSeq` this browser sent for the attempt (see the autosave queue below). */
+  clientSeq?: number;
 }
 
 /** Converting answers needs the quiz, so the one the player opened is kept for the autosave. */
@@ -147,7 +170,9 @@ function loadDraft(attemptId: string): Draft | null {
 
 function saveDraft(attemptId: string, draft: Draft) {
   try {
-    window.localStorage.setItem(draftKey(attemptId), JSON.stringify(draft));
+    // A save that carries no number keeps the one already stored
+    const clientSeq = draft.clientSeq ?? loadDraft(attemptId)?.clientSeq;
+    window.localStorage.setItem(draftKey(attemptId), JSON.stringify(clientSeq === undefined ? draft : { ...draft, clientSeq }));
   } catch {
     /* storage full or unavailable: the answers are still in the page */
   }
@@ -176,6 +201,98 @@ async function loadServerDraft(attemptId: string, quiz: BackendQuizForLearner): 
   return { answers, remainingSeconds: res.remainingSeconds ?? undefined };
 }
 
+/* ───────── The autosave queue ───────── */
+
+/**
+ * One autosave request per attempt at a time. While a PUT is on its way, a newer set of
+ * answers only replaces the one waiting to be sent, so the backend never has two saves of the
+ * same attempt in flight and the one it applies last is always the newest.
+ *
+ * `clientSeq` is how the backend orders the saves it does receive: it ignores (`stale: true`)
+ * any save numbered below the last one it applied. The number has to keep rising across page
+ * loads as well, because the backend stores the last `clientSeq` with the attempt's saved
+ * answers (`backend/src/services/attempts.ts`): a counter that started again at 1 when a
+ * learner resumed an attempt would be ignored for the rest of that attempt. `Date.now()`
+ * rises on its own, `lastSeq + 1` covers two saves inside the same millisecond, and the last
+ * number used is kept with this browser's copy of the answers, so a page that opens the
+ * attempt again carries on from it.
+ */
+interface SaveQueue {
+  /** The last `clientSeq` this tab sent. */
+  lastSeq: number;
+  /** Whether a PUT is on its way. */
+  running: boolean;
+  /** The newest answers waiting to be sent. Only ever one: older ones are dropped. */
+  next: { answers: Record<string, string>; seconds: number } | null;
+  /** The callers whose save was folded into `next`; they get the outcome of the send. */
+  waiting: { resolve: (outcome: SaveOutcome) => void; reject: (err: unknown) => void }[];
+}
+
+const saveQueues = new Map<string, SaveQueue>();
+
+/** The answers the backend accepts: the answered questions of this quiz, in its own shape. */
+function toSavedResponses(quiz: BackendQuizForLearner, answers: Record<string, string>) {
+  const responses: { questionId: number; answer: BackendAnswer }[] = [];
+  for (const [questionId, value] of Object.entries(answers)) {
+    const question = quiz.questions.find((q) => String(q.questionId) === questionId);
+    if (!question) continue;
+    const answer = toBackendAnswer(question, value);
+    // An empty answer is not sent: the backend reads a missing one as "not answered yet"
+    if (answer === null) continue;
+    responses.push({ questionId: question.questionId, answer });
+  }
+  return responses;
+}
+
+/** One PUT. The answers also sit in this browser already, so a failure is never fatal. */
+async function putAnswers(
+  attemptId: string,
+  quiz: BackendQuizForLearner,
+  job: { answers: Record<string, string>; seconds: number },
+  queue: SaveQueue,
+): Promise<SaveOutcome> {
+  queue.lastSeq = Math.max(Date.now(), queue.lastSeq + 1);
+  // Kept with the answers, so a page that opens this attempt again carries on numbering from here
+  saveDraft(attemptId, { answers: job.answers, remainingSeconds: job.seconds, clientSeq: queue.lastSeq });
+  const res = await optional(() =>
+    backendRequest<{ savedAt: string; stale?: boolean }>("PUT", `/attempts/${attemptId}/answers`, {
+      responses: toSavedResponses(quiz, job.answers),
+      remainingSeconds: job.seconds,
+      clientSeq: queue.lastSeq,
+    }),
+  );
+  if (!res) return { where: "device", at: new Date().toISOString() };
+  // A newer save is already on the server: this one changed nothing, so its `savedAt` says
+  // nothing about the answers in this tab and must not be shown as "saved".
+  if (res.stale) return { where: "device", at: new Date().toISOString(), stale: true };
+  return { where: "server", at: res.savedAt };
+}
+
+/** Sends whatever is waiting, then whatever arrived while that was in flight. */
+async function drainSaveQueue(attemptId: string, quiz: BackendQuizForLearner, queue: SaveQueue): Promise<SaveOutcome> {
+  queue.running = true;
+  try {
+    let outcome: SaveOutcome = { where: "device", at: new Date().toISOString() };
+    while (queue.next) {
+      const job = queue.next;
+      queue.next = null;
+      try {
+        outcome = await putAnswers(attemptId, quiz, job, queue);
+      } catch (err) {
+        // The player tries again on the next change or on its own timer
+        for (const waiter of queue.waiting.splice(0)) waiter.reject(err);
+        throw err;
+      }
+      // Whoever asked for a save while this one was running gets its outcome, unless newer
+      // answers are already waiting: then they wait for those instead.
+      if (!queue.next) for (const waiter of queue.waiting.splice(0)) waiter.resolve(outcome);
+    }
+    return outcome;
+  } finally {
+    queue.running = false;
+  }
+}
+
 function toAttempt(a: BackendAttempt, kind: QuizAttempt["kind"], draft: Draft | null): QuizAttempt {
   return {
     id: String(a.attemptId),
@@ -184,7 +301,9 @@ function toAttempt(a: BackendAttempt, kind: QuizAttempt["kind"], draft: Draft | 
     status: a.status === "completed" ? "submitted" : "in_progress",
     answers: draft?.answers ?? {},
     remainingSeconds: draft?.remainingSeconds,
-    totalScore: a.totalScore ?? 0,
+    totalScore: shownScore(a),
+    autoScore: a.totalScore ?? 0,
+    scoreAdjusted: isAdjusted(a),
     maxScore: a.maxScore,
     startedAt: a.startedAt,
     completedAt: a.completedAt ?? undefined,
@@ -306,7 +425,7 @@ export const practiceApi = {
         const done = mine.filter((a) => a.status === "completed");
         let best: number | null = null;
         for (const a of done) {
-          if (best === null || (a.totalScore ?? 0) > best) best = a.totalScore ?? 0;
+          if (best === null || shownScore(a) > best) best = shownScore(a);
         }
         const last = done[0];
         items.push({
@@ -316,7 +435,7 @@ export const practiceApi = {
           lessonTitle: details[i].title,
           attempts: done.length,
           best,
-          last: last ? { score: last.totalScore ?? 0, max: last.maxScore, at: last.completedAt ?? last.startedAt, attemptId: String(last.attemptId) } : null,
+          last: last ? { score: shownScore(last), max: last.maxScore, at: last.completedAt ?? last.startedAt, attemptId: String(last.attemptId) } : null,
           inProgress: mine.some((a) => a.status === "in_progress"),
         });
       }
@@ -339,6 +458,8 @@ export const practiceApi = {
     const quiz = res.quiz;
     const attemptId = String(res.attempt.attemptId);
     openQuizzes.set(attemptId, quiz);
+    // Opening the player again starts with a clean queue, unless a save is still on its way
+    if (!saveQueues.get(attemptId)?.running) saveQueues.delete(attemptId);
 
     let lesson: BackendLessonDetail | null = null;
     let skill: SkillCategory | undefined;
@@ -363,9 +484,10 @@ export const practiceApi = {
   },
 
   /**
-   * Autosave. The answers go to the backend and, whatever happens there, to this browser,
-   * so nothing is lost if the tab closes between two saves. The player shows which of the
-   * two the learner got.
+   * Autosave. The answers go to this browser first and then to the backend, so nothing is
+   * lost if the tab closes between two saves. Only one request per attempt is in flight at a
+   * time: answers that change while it is running replace the ones waiting to be sent, and
+   * the caller is told the outcome of that later send (see `drainSaveQueue`).
    */
   async save(attemptId: string, answers: Record<string, string>, remainingSeconds: number): Promise<SaveOutcome> {
     const seconds = Math.round(remainingSeconds);
@@ -374,20 +496,20 @@ export const practiceApi = {
     const quiz = openQuizzes.get(attemptId);
     if (!quiz) return { where: "device", at: new Date().toISOString() };
 
-    const responses: { questionId: number; answer: BackendAnswer }[] = [];
-    for (const [questionId, value] of Object.entries(answers)) {
-      const question = quiz.questions.find((q) => String(q.questionId) === questionId);
-      if (!question) continue;
-      const answer = toBackendAnswer(question, value);
-      // An empty answer is not sent: the backend reads a missing one as "not answered yet"
-      if (answer === null) continue;
-      responses.push({ questionId: question.questionId, answer });
+    let queue = saveQueues.get(attemptId);
+    if (!queue) {
+      // Carries on from the last number this browser used on this attempt, so a save sent
+      // right after a reload is never read as an old one
+      queue = { lastSeq: loadDraft(attemptId)?.clientSeq ?? 0, running: false, next: null, waiting: [] };
+      saveQueues.set(attemptId, queue);
     }
-
-    const res = await optional(() =>
-      backendRequest<{ savedAt: string }>("PUT", `/attempts/${attemptId}/answers`, { responses, remainingSeconds: seconds }),
-    );
-    return res ? { where: "server", at: res.savedAt } : { where: "device", at: new Date().toISOString() };
+    // Only the newest answers are ever sent; an older set that never left is simply dropped
+    queue.next = { answers, seconds };
+    if (queue.running) {
+      const pending = queue;
+      return new Promise<SaveOutcome>((resolve, reject) => pending.waiting.push({ resolve, reject }));
+    }
+    return drainSaveQueue(attemptId, quiz, queue);
   },
 
   /**
@@ -412,6 +534,7 @@ export const practiceApi = {
     const res = await backendRequest<{ result: BackendAttemptResult }>("POST", `/attempts/${attemptId}/submit`, { responses });
     clearDraft(attemptId);
     openQuizzes.delete(attemptId);
+    saveQueues.delete(attemptId);
     return withBands(buildResult(res.result, quiz, await loadCategories()));
   },
 
@@ -448,7 +571,9 @@ export const practiceApi = {
         attemptId: String(a.attemptId),
         quiz: { id: String(a.quizId), title: a.quiz.title, skill: info?.quiz.skill ?? null },
         courseLevelName: isDiagnostic ? "Placement" : info?.course.levelName ?? "",
-        score: a.totalScore ?? 0,
+        score: shownScore(a),
+        autoScore: a.totalScore ?? 0,
+        adjusted: isAdjusted(a),
         max: a.maxScore,
         completedAt: a.completedAt ?? a.startedAt,
         kind: isDiagnostic ? "placement" : "practice",

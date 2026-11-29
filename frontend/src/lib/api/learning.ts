@@ -298,10 +298,15 @@ export const catalogApi = {
     return skills.map(toSkill);
   },
 
+  /**
+   * Leaving a course. The backend answers 204 with no body (it also closes any quiz attempt
+   * still open in that course), so there is nothing to read here: `backendRequest` returns
+   * null for a 204 instead of parsing a body that isn't there.
+   */
   async leave(courseId: string) {
-    await backendRequest("DELETE", `/courses/${courseId}/enroll`);
+    await backendRequest<null>("DELETE", `/courses/${courseId}/enroll`);
   },
-  
+
   async get(courseId: string): Promise<CourseDetail> {
     const [course, lessons, categories] = await Promise.all([loadCourse(courseId), loadLessons(courseId), loadCategories()]);
     return {
@@ -449,7 +454,9 @@ export const meApi = {
     const recent: DashboardData["recent"] = [];
     for (const a of practiceAttempts) {
       if (a.status !== "completed" || recent.length === 4) continue;
-      recent.push({ attemptId: String(a.attemptId), quizId: String(a.quizId), title: a.quiz.title, score: a.totalScore ?? 0, max: a.maxScore, completedAt: a.completedAt ?? a.startedAt });
+      // `finalScore` is the score the learner is shown: their instructor's adjusted score
+      // when there is one, the automatic score otherwise
+      recent.push({ attemptId: String(a.attemptId), quizId: String(a.quizId), title: a.quiz.title, score: a.finalScore ?? a.totalScore ?? 0, max: a.maxScore, completedAt: a.completedAt ?? a.startedAt });
     }
     const live = practiceAttempts.find((a) => a.status === "in_progress");
 

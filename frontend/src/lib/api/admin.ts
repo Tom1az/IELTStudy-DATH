@@ -29,6 +29,27 @@ interface BackendAuditEntry {
   createdAt: string;
 }
 
+/**
+ * The only actions the backend records, and so the only values `?action=` accepts: anything
+ * else is a 400. Keep in step with `AUDIT_ACTIONS` in `backend/src/services/audit.ts`.
+ */
+export const AUDIT_ACTIONS = [
+  "user.role_change",
+  "user.deactivate",
+  "user.activate",
+  "course.approve",
+  "course.reject",
+  "course.archive",
+  "report.resolve",
+  "report.dismiss",
+  "comment.remove",
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+const isAuditAction = (value: string): value is AuditAction =>
+  (AUDIT_ACTIONS as readonly string[]).includes(value);
+
 /** One recorded action. `actor` is null for something the system did on its own. */
 export interface AuditEntry {
   id: string;
@@ -40,7 +61,7 @@ export interface AuditEntry {
   at: string;
 }
 
-/** The log plus the values to offer in the two filters, taken from the rows themselves. */
+/** The log plus the values to offer in the two filters. */
 export interface AuditPage extends Paginated<AuditEntry> {
   actions: string[];
   actors: { id: string; name: string }[];
@@ -67,6 +88,22 @@ function toAuditEntry(row: BackendAuditEntry): AuditEntry {
   };
 }
 
+/**
+ * Who to offer in the audit log's "who did it" filter. Only admins write to the log, and the
+ * log itself is now read one page at a time, so the names can't be collected from the rows.
+ * They change rarely, so the list is loaded once per page load.
+ */
+let auditActorsCache: { id: string; name: string }[] | null = null;
+
+async function loadAuditActors(): Promise<{ id: string; name: string }[]> {
+  if (auditActorsCache) return auditActorsCache;
+  const res = await optional(() =>
+    backendRequest<PageMeta & { users: BackendUser[] }>("GET", "/admin/users?role=admin&pageSize=100"),
+  );
+  auditActorsCache = (res?.users ?? []).map((u) => ({ id: String(u.userId), name: u.fullName }));
+  return auditActorsCache;
+}
+
 export const adminApi = {
   /** The users table, newest account first. Filters, search and paging all run on the backend. */
   async users(params: { q?: string; role?: Role | "all"; status?: AccountStatus | "all"; page?: number; pageSize?: number } = {}): Promise<Paginated<User>> {
@@ -85,6 +122,8 @@ export const adminApi = {
   /** Role changes and deactivation share one endpoint. Admins can't change their own account (409). */
   async setRole(userId: string, role: Role): Promise<User> {
     const res = await backendRequest<{ user: BackendUser }>("PATCH", `/admin/users/${userId}`, { role });
+    // The audit log's actor list is now out of date: an account may have become an admin
+    auditActorsCache = null;
     return toUser(res.user, res.user.role !== "learner");
   },
 
@@ -142,40 +181,45 @@ export const adminApi = {
   },
 
   /**
-   * `GET /admin/audit` — who did what, newest first. Like the users table, the backend
-   * returns the matching rows and the paging is done here, so the two filters can be
-   * combined without another round trip.
+   * `GET /admin/audit` — who did what, newest first. The backend filters, sorts and pages:
+   * it answers one page of at most 100 entries (20 by default) together with the `PageMeta`
+   * the pager needs, so nothing is sliced here.
+   *
+   * `action` is only sent when it is one of the recorded actions (`AUDIT_ACTIONS`); any other
+   * value would be a 400.
    *
    * Null if the backend has no audit route (an old deploy); the page then says so.
    */
   async audit(params: { action?: string; actorId?: string; page?: number; pageSize?: number } = {}): Promise<AuditPage | null> {
-    const query = new URLSearchParams();
-    if (params.action && params.action !== "all") query.set("action", params.action);
+    const query = new URLSearchParams({
+      page: String(Math.max(1, params.page ?? 1)),
+      pageSize: String(Math.min(100, Math.max(1, params.pageSize ?? 20))),
+    });
+    if (params.action && params.action !== "all" && isAuditAction(params.action)) query.set("action", params.action);
     if (params.actorId && params.actorId !== "all") query.set("actorId", params.actorId);
-    const qs = query.toString();
-    const res = await optional(() => backendRequest<{ entries: BackendAuditEntry[] }>("GET", `/admin/audit${qs ? `?${qs}` : ""}`));
+
+    const res = await optional(() => backendRequest<PageMeta & { entries: BackendAuditEntry[] }>("GET", `/admin/audit?${query}`));
     if (!res) return null;
 
-    const rows = res.entries.map(toAuditEntry);
-    rows.sort((a, b) => b.at.localeCompare(a.at));
+    const items = res.entries.map(toAuditEntry);
 
-    // The dropdowns list exactly what the log holds, so they can never offer an empty filter
-    const actions = Array.from(new Set(rows.map((r) => r.action))).sort();
+    // The admins, plus whoever appears on this page (an account that has since been demoted
+    // still has entries in the log)
     const actorMap = new Map<string, string>();
-    for (const row of rows) {
+    for (const actor of await loadAuditActors()) actorMap.set(actor.id, actor.name);
+    for (const row of items) {
       if (row.actor) actorMap.set(row.actor.id, row.actor.name);
     }
     const actors = Array.from(actorMap, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 
-    const page = Math.max(1, params.page ?? 1);
-    const pageSize = params.pageSize ?? 20;
     return {
-      items: rows.slice((page - 1) * pageSize, page * pageSize),
-      page,
-      pageSize,
-      total: rows.length,
-      totalPages: Math.max(1, Math.ceil(rows.length / pageSize)),
-      actions,
+      items,
+      page: res.page,
+      pageSize: res.pageSize,
+      total: res.total,
+      totalPages: res.totalPages,
+      // The dropdown offers exactly the actions the backend accepts
+      actions: [...AUDIT_ACTIONS],
       actors,
     };
   },

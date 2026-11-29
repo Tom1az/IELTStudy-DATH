@@ -114,7 +114,15 @@ export interface QuizAttempt {
   status: "in_progress" | "submitted";
   answers: Record<string, string>;
   remainingSeconds?: number;
+  /**
+   * The score to show: the backend's `finalScore`, which is the instructor's adjusted score
+   * when there is one and the automatic score otherwise.
+   */
   totalScore: number;
+  /** The automatic score (the backend's `totalScore`), before any instructor adjustment. */
+  autoScore: number;
+  /** True when an instructor changed the score by hand (`finalScore !== totalScore`). */
+  scoreAdjusted: boolean;
   maxScore: number;
   startedAt: string;
   completedAt?: string;

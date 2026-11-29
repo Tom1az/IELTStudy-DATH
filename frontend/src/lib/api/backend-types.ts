@@ -127,7 +127,14 @@ export interface BackendAttempt {
   status: "in_progress" | "completed";
   startedAt: string;
   completedAt: string | null;
+  /** The automatic score: the number of correct answers. Null until the attempt is submitted. */
   totalScore: number | null;
+  /**
+   * The score to show the learner: the instructor's override (`Feedback.totalScore`) when
+   * there is one, otherwise `totalScore`. Null until the attempt is submitted.
+   * `finalScore !== totalScore` means an instructor changed the score by hand.
+   */
+  finalScore: number | null;
   maxScore: number;
 }
 

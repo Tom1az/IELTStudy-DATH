@@ -3,7 +3,7 @@ export { catalogApi, lessonApi, meApi } from "./learning";
 export { practiceApi } from "./practice";
 export { instructorApi, isEditable } from "./instructor";
 export { gradingApi } from "./grading";
-export { adminApi, auditActionLabel } from "./admin";
+export { adminApi, auditActionLabel, AUDIT_ACTIONS } from "./admin";
 export { ApiError, isMissingEndpoint } from "./client";
 export type * from "./learning";
 export type * from "./practice";

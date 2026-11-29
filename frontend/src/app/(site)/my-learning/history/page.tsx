@@ -62,7 +62,11 @@ function HistoryInner() {
                   <td className="font-semibold">{r.kind === "placement" ? `Placement · ${r.quiz.title}` : r.quiz.title}</td>
                   <td className="text-ink-muted">{r.courseLevelName}</td>
                   <td>{r.quiz.skill ? SKILL_META[r.quiz.skill].label : "—"}</td>
-                  <td className="font-semibold tabular-nums">{r.score} / {r.max} <span className="ml-1 text-xs font-normal text-ink-muted">{Math.round((r.score / r.max) * 100)}%</span></td>
+                  <td className="font-semibold tabular-nums">
+                    {r.score} / {r.max} <span className="ml-1 text-xs font-normal text-ink-muted">{Math.round((r.score / r.max) * 100)}%</span>
+                    {/* The score an instructor changed by hand, next to what the automatic marking gave */}
+                    {r.adjusted && <span className="ml-1.5 whitespace-nowrap text-xs font-normal text-brand">· marked by your instructor (auto {r.autoScore})</span>}
+                  </td>
                   <td className="text-ink-muted">{fmtDate(r.completedAt)}</td>
                   <td><Link href={`/practice/result/${r.attemptId}`} className="font-semibold text-brand hover:underline">Review</Link></td>
                 </tr>
