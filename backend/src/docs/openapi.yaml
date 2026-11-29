@@ -1604,6 +1604,9 @@ paths:
         Answers are checked like a submit (question in the quiz, answer shape; 400 otherwise) but not graded.
         409 if the attempt is already submitted, or if its time is up (the attempt is then closed with the answers saved before the deadline).
         `remainingSeconds` from the client is accepted and ignored: the server's clock decides.
+        Saves on one attempt are applied one at a time. `clientSeq` (optional) orders them: the client sends a number that grows with
+        every save, and a save whose `clientSeq` is lower than the last one applied arrived late, so it is ignored and the response
+        has `stale: true` and the `savedAt` of the save that is kept. A save without `clientSeq` is always applied.
       requestBody:
         required: true
         content:
@@ -1611,14 +1614,15 @@ paths:
             schema: { $ref: "#/components/schemas/DraftAnswersInput" }
       responses:
         "200":
-          description: Saved
+          description: Saved, or ignored because a newer save was already applied (`stale`)
           content:
             application/json:
               schema:
                 type: object
-                required: [savedAt, message]
+                required: [savedAt, stale, message]
                 properties:
-                  savedAt: { type: string, format: date-time }
+                  savedAt: { type: string, format: date-time, description: When the answers now kept were saved. }
+                  stale: { type: boolean, description: True if this save was older than one already applied and was ignored. }
                   message: { type: string }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -3356,6 +3360,10 @@ components:
               questionId: { type: integer, minimum: 1 }
               answer: { $ref: "#/components/schemas/Answer" }
         remainingSeconds: { type: [number, "null"], description: Ignored; kept for client compatibility. }
+        clientSeq:
+          type: integer
+          minimum: 0
+          description: Grows with every save from the client. A save with a lower value than the last one applied is ignored.
     DraftAnswers:
       type: object
       required: [responses, remainingSeconds, savedAt, message]

@@ -370,6 +370,7 @@ const schemas = {
       .unique("questionId")
       .required(),
     remainingSeconds: Joi.number().allow(null),
+    clientSeq: Joi.number().integer().min(0),
   }),
 
   myAttemptsQuerySchema: Joi.object().keys({

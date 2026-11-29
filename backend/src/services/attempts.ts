@@ -10,6 +10,7 @@ import { assertCanOpenLesson } from "./gating.ts";
 import { checkAnswerShape, isAnswerCorrect } from "./grading.ts";
 import type { Answer } from "./grading.ts";
 import { lockLearner } from "./learner-lock.ts";
+import type { Tx } from "./learner-lock.ts";
 import type { Json } from "./questions.ts";
 import { loadQuizQuestions } from "./quiz-views.ts";
 import type { QuestionRow } from "./quiz-views.ts";
@@ -36,6 +37,10 @@ type GradedResponse = {
 
 // quiz_attempts.draft_answers: questionId -> the answer and when it was given (docs/ERD.md)
 type DraftAnswers = Record<string, { answer: Answer; savedAt: string }>;
+
+// The key in draft_answers that keeps the clientSeq of the last applied autosave. It is not a
+// question id, so readDraft leaves it out.
+const CLIENT_SEQ_KEY = "_clientSeq";
 
 type OpenAttempt = {
   attemptId: number;
@@ -123,8 +128,30 @@ const deadlineOf = (attempt: OpenAttempt, quiz: { timeLimitSeconds: number | nul
     ? null
     : attempt.startedAt.epochMilliseconds + quiz.timeLimitSeconds * 1000;
 
+const draftObject = (value: Json | null | undefined): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+// The saved answers only: keys that are question ids
 const readDraft = (value: Json | null | undefined): DraftAnswers =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as unknown as DraftAnswers) : {};
+  Object.fromEntries(
+    Object.entries(draftObject(value)).filter(([key]) => /^[1-9][0-9]*$/.test(key)),
+  ) as DraftAnswers;
+
+// The clientSeq of the last applied autosave, or null if none was sent
+const readClientSeq = (value: Json | null | undefined): number | null => {
+  const seq = draftObject(value)[CLIENT_SEQ_KEY];
+  return typeof seq === "number" ? seq : null;
+};
+
+// Locks the attempt's row until the transaction ends, so autosaves on one attempt run one at a
+// time. A submit or time-limit close (finishAttempt) updates the same row, so it waits too.
+const lockAttempt = async (tx: Tx, attemptId: number) => {
+  await tx.execute(
+    db.raw.sql`SELECT 1 FROM quiz_attempts WHERE attempt_id = ${attemptId}::int FOR UPDATE`
+      .affectedCount()
+      .build(),
+  );
+};
 
 // The time limit rule (spec: quizzes have an optional time limit, enforced by the server):
 // - A submit or an autosave that arrives after the deadline and the grace period is rejected (409).
@@ -279,10 +306,14 @@ export const submitAttempt = async (attempt: OpenAttempt, responses: SubmittedRe
 
 // Replaces the saved answers with `responses`. An answer that didn't change keeps its savedAt,
 // so the time limit knows when each answer was really given.
+// Read and write happen in one transaction with the attempt's row locked: without it, two saves
+// that overlap both read the same answers and the one that arrived first could write last.
+// `clientSeq` orders saves: one lower than the last applied is stale and is ignored (stale: true).
 export const saveDraftAnswers = async (
   attempt: OpenAttempt,
   responses: Array<{ questionId: number; answer: Answer }>,
-) => {
+  clientSeq?: number,
+): Promise<{ savedAt: Temporal.Instant; stale: boolean }> => {
   if (attempt.completedAt !== null) {
     throw httpError(409, "This attempt has already been submitted");
   }
@@ -299,27 +330,46 @@ export const saveDraftAnswers = async (
     checkAnswerShape(question.questionType, response.answer, question.questionId);
   }
 
-  const now = Temporal.Now.instant();
-  const row = await orm.QuizAttempts.first({ attemptId: attempt.attemptId });
-  const previous = readDraft(row?.draftAnswers);
-  const next: DraftAnswers = {};
-  for (const response of responses) {
-    const before = previous[String(response.questionId)];
-    const unchanged = before && JSON.stringify(before.answer) === JSON.stringify(response.answer);
-    next[String(response.questionId)] = {
-      answer: response.answer,
-      savedAt: unchanged ? before.savedAt : now.toString(),
-    };
-  }
+  return db.transaction(async (tx) => {
+    const txOrm = tx.orm.public;
+    await lockAttempt(tx, attempt.attemptId);
+    const row = await txOrm.QuizAttempts.first({ attemptId: attempt.attemptId });
+    // A submit that committed while this save waited for the lock
+    if (!row || row.completedAt !== null) {
+      throw httpError(409, "This attempt has already been submitted");
+    }
 
-  // Only while the attempt is still open: a submit at the same moment wins cleanly
-  const saved = await orm.QuizAttempts.where((a) =>
-    and(a.attemptId.eq(attempt.attemptId), a.completedAt.isNull()),
-  ).updateAndCount({ draftAnswers: next as unknown as Json, draftSavedAt: now });
-  if (saved === 0) {
-    throw httpError(409, "This attempt has already been submitted");
-  }
-  return now;
+    const lastSeq = readClientSeq(row.draftAnswers);
+    if (clientSeq !== undefined && lastSeq !== null && clientSeq < lastSeq) {
+      return { savedAt: row.draftSavedAt!, stale: true };
+    }
+
+    // Postgres keeps microseconds, so a stale save later reports exactly this savedAt
+    const now = Temporal.Now.instant().round({ smallestUnit: "microsecond", roundingMode: "trunc" });
+    const previous = readDraft(row.draftAnswers);
+    const next: Record<string, unknown> = {};
+    for (const response of responses) {
+      const before = previous[String(response.questionId)];
+      const unchanged = before && JSON.stringify(before.answer) === JSON.stringify(response.answer);
+      next[String(response.questionId)] = {
+        answer: response.answer,
+        savedAt: unchanged ? before.savedAt : now.toString(),
+      };
+    }
+    // A save without clientSeq (an older client) keeps the last one, so a late numbered save
+    // is still recognised
+    const seq = clientSeq ?? lastSeq;
+    if (seq !== null) next[CLIENT_SEQ_KEY] = seq;
+
+    // Only while the attempt is still open: a submit at the same moment wins cleanly
+    const saved = await txOrm.QuizAttempts.where((a) =>
+      and(a.attemptId.eq(attempt.attemptId), a.completedAt.isNull()),
+    ).updateAndCount({ draftAnswers: next as unknown as Json, draftSavedAt: now });
+    if (saved === 0) {
+      throw httpError(409, "This attempt has already been submitted");
+    }
+    return { savedAt: now, stale: false };
+  });
 };
 
 export const getDraftAnswers = async (attempt: OpenAttempt) => {
