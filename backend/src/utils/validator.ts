@@ -1,6 +1,7 @@
 import Joi from "joi";
 import type { NextFunction, Request, Response } from "express";
 import { pageQuery, searchQuery } from "./pagination.ts";
+import { AUDIT_ACTIONS } from "../services/audit.ts";
 
 // The contract's 400 shape: `{ error: { message, details } }`, one detail per invalid field.
 // `abortEarly: false` makes Joi report every invalid field, not just the first one.
@@ -197,8 +198,9 @@ const schemas = {
   }),
 
   auditQuerySchema: Joi.object().keys({
-    action: Joi.string().trim().max(64),
+    action: Joi.string().valid(...AUDIT_ACTIONS),
     actorId: Joi.number().integer().positive(),
+    ...pageQuery,
   }),
 
   adminUserUpdateSchema: Joi.object()

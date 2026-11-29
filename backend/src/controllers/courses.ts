@@ -336,12 +336,16 @@ const archiveCourse = async (req: Request, res: Response) => {
 
   const user = req.user!;
   const updated = await db.transaction(async (tx) => {
-    const row = await tx.orm.public.Courses.where({ courseId: course.courseId }).update({
-      status: "archived",
-    });
+    const orm = tx.orm.public;
+    // One statement: only the request that really flips the status gets count = 1, so two
+    // parallel archives write one audit entry. See changeCourseStatus in services/courses.ts.
+    const count = await orm.Courses.where((c) =>
+      and(c.courseId.eq(course.courseId), c.status.neq("archived")),
+    ).updateAndCount({ status: "archived" });
+    const row = await orm.Courses.first({ courseId: course.courseId });
     // Only an admin's archive is an admin action; an owner retiring their own course isn't
-    if (row && user.role === "admin" && course.status !== "archived") {
-      await audit(tx.orm.public, user.userId, {
+    if (row && count === 1 && user.role === "admin") {
+      await audit(orm, user.userId, {
         action: "course.archive",
         targetType: "course",
         targetId: row.courseId,

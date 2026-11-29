@@ -85,6 +85,52 @@ describe("admin audit log", () => {
     expect(await auditOf(admin.userId)).toEqual([]);
   });
 
+  it("pages the log: page 2 holds the older entries and total counts them all", async () => {
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const { user: target } = await createTestUser();
+    const header = authHeader(admin.userId);
+    // 5 real changes -> 5 entries (the role alternates, so none is a no-op)
+    for (const role of ["instructor", "learner", "instructor", "learner", "instructor"]) {
+      await request(app).patch(`/api/v1/admin/users/${target.userId}`).set("Authorization", header).send({ role });
+    }
+
+    const page1 = await request(app).get("/api/v1/admin/audit?pageSize=2").set("Authorization", header);
+    const page2 = await request(app).get("/api/v1/admin/audit?pageSize=2&page=2").set("Authorization", header);
+    const page3 = await request(app).get("/api/v1/admin/audit?pageSize=2&page=3").set("Authorization", header);
+    expect(page1.body).toMatchObject({ page: 1, pageSize: 2, total: 5, totalPages: 3 });
+    expect(page2.body).toMatchObject({ page: 2, pageSize: 2, total: 5, totalPages: 3 });
+    expect(page1.body.entries).toHaveLength(2);
+    expect(page2.body.entries).toHaveLength(2);
+    expect(page3.body.entries).toHaveLength(1);
+    const ids = [...page1.body.entries, ...page2.body.entries, ...page3.body.entries].map((e: { auditId: number }) => e.auditId);
+    expect(ids).toEqual([...ids].sort((x, y) => y - x));
+    expect(new Set(ids).size).toBe(5);
+    // The filter narrows total too
+    const none = await request(app).get("/api/v1/admin/audit?action=course.approve").set("Authorization", header);
+    expect(none.body).toMatchObject({ entries: [], total: 0, totalPages: 1 });
+  });
+
+  it("rejects an action that is not a recorded one (400)", async () => {
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const res = await request(app).get("/api/v1/admin/audit?action=nope").set("Authorization", authHeader(admin.userId));
+    expect(res.status).toBe(400);
+  });
+
+  it("writes one entry when two admins archive the same course at once", async () => {
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const { user: other } = await createTestUser({ role: "admin" });
+    const { user: instructor } = await createTestUser({ role: "instructor" });
+    const course = await createTestCourse({ instructorId: instructor.userId, status: "pending_review" });
+
+    const results = await Promise.all([admin, other].map((u) =>
+      request(app).post(`/api/v1/courses/${course.courseId}/archive`).set("Authorization", authHeader(u.userId)),
+    ));
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const entries = await auditOf(admin.userId, "?action=course.archive");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.details).toEqual({ from: "pending_review" });
+  });
+
   it("is for admins only", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
     const res = await request(app).get("/api/v1/admin/audit").set("Authorization", authHeader(instructor.userId));

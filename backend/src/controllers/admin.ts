@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { and, or } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
-import { audit, listAuditEntries } from "../services/audit.ts";
+import { audit, listAuditEntries, type AuditAction } from "../services/audit.ts";
 import { getUsageStats } from "../services/stats.ts";
 import { httpError } from "../utils/http-error.ts";
 import { toPublicUser } from "../utils/public-user.ts";
@@ -60,11 +60,6 @@ const updateUserAccess = async (req: Request, res: Response) => {
     throw httpError(409, "You can't change your own role or account status");
   }
 
-  const before = await Users.first({ userId });
-  if (!before) {
-    throw httpError(404, "User not found");
-  }
-
   const changes: { role?: UserRole; isActive?: boolean } = {};
   if (role !== undefined) changes.role = role;
   if (isActive !== undefined) changes.isActive = isActive;
@@ -73,6 +68,16 @@ const updateUserAccess = async (req: Request, res: Response) => {
   // The change and its audit entries are saved together or not at all
   const user = await db.transaction(async (tx) => {
     const orm = tx.orm.public;
+    // Lock the row first, so `before` (and the `from` in the log) is what this change replaces
+    await tx.execute(
+      db.raw.sql`SELECT 1 FROM users WHERE user_id = ${userId}::int FOR UPDATE`
+        .affectedCount()
+        .build(),
+    );
+    const before = await orm.Users.first({ userId });
+    if (!before) {
+      throw httpError(404, "User not found");
+    }
     const updated = await orm.Users.where({ userId }).update(changes);
     if (!updated) {
       throw httpError(404, "User not found");
@@ -111,11 +116,14 @@ const getStats = async (req: Request, res: Response) => {
   });
 };
 
-// GET /admin/audit: the newest entries, optionally for one action and/or one admin
+// GET /admin/audit: one page of entries, newest first, optionally for one action and/or one admin
 const listAudit = async (req: Request, res: Response) => {
-  const { action, actorId }: { action?: string; actorId?: number } = req.value!.query;
+  const { action, actorId, ...paging }: { action?: AuditAction; actorId?: number } & PageQuery =
+    req.value!.query;
+  const { entries, meta } = await listAuditEntries({ action, actorId }, paging);
   return res.status(200).json({
-    entries: await listAuditEntries({ action, actorId }),
+    entries,
+    ...meta,
     message: "Audit log",
   });
 };

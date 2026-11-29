@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'6bb279f3a6e117a9aa3142cf1e1f9fcc7fa1959709b1cbca6e12713cdd418e65'>;
+  StorageHashBase<'2548419a316991fbbaba314e5abf94fd181495b31ff1fdc62b3673306581759b'>;
 export type ExecutionHash =
   ExecutionHashBase<'f66a20028e561bf574919eabc35b047d99b89d899a97b69c64b104eacd6c9f34'>;
 export type ProfileHash =
@@ -1166,8 +1166,9 @@ export namespace Models {
     title: Varchar<255>;
     updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
     instructor: public_Users;
+    lessons: public_Lessons[];
     reviewedBy: public_Users | null;
-    readonly [RelationKeys]?: 'instructor' | 'reviewedBy';
+    readonly [RelationKeys]?: 'instructor' | 'lessons' | 'reviewedBy';
   };
   export type public_Enrollments = {
     completedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
@@ -1191,8 +1192,9 @@ export namespace Models {
     deletedBy: public_Users | null;
     lesson: public_Lessons;
     parent: public_LessonComments | null;
+    replies: public_LessonComments[];
     user: public_Users;
-    readonly [RelationKeys]?: 'deletedBy' | 'lesson' | 'parent' | 'user';
+    readonly [RelationKeys]?: 'deletedBy' | 'lesson' | 'parent' | 'replies' | 'user';
   };
   export type public_LessonProgress = {
     completedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
@@ -1513,6 +1515,12 @@ type ContractBase = Omit<
                   readonly name: 'admin_audit_logs_created_at_idx_225d8c0f';
                   readonly prefix: 'admin_audit_logs_created_at_idx';
                   readonly columns: readonly ['created_at'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'admin_audit_logs_target_type_target_id_idx_792315bb';
+                  readonly prefix: 'admin_audit_logs_target_type_target_id_idx';
+                  readonly columns: readonly ['target_type', 'target_id'];
                   readonly unique: false;
                 },
               ];
@@ -3978,6 +3986,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['userId'];
                 };
               };
+              readonly lessons: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Lessons';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['courseId'];
+                  readonly targetFields: readonly ['courseId'];
+                };
+              };
               readonly reviewedBy: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -4155,6 +4174,17 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['parentId'];
                   readonly targetFields: readonly ['commentId'];
+                };
+              };
+              readonly replies: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'LessonComments';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['commentId'];
+                  readonly targetFields: readonly ['parentId'];
                 };
               };
               readonly user: {
