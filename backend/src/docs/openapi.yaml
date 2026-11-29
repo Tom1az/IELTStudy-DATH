@@ -577,7 +577,9 @@ paths:
       description: |
         Roles: instructor who owns the quiz's course (403 otherwise). Creates the feedback or replaces it.
         `totalScore` overrides the automatic score (at most `maxScore`, 400 above); null keeps the automatic one.
-        The learner gets a notification.
+        Two saves at the same moment both succeed and leave one feedback row. The learner gets a
+        notification when the feedback is first written or its comment or score changes; saving the
+        same feedback again sends none.
       requestBody:
         required: true
         content:
@@ -2796,7 +2798,7 @@ components:
     # ----- Attempts -----
     Attempt:
       type: object
-      required: [attemptId, quizId, status, startedAt, completedAt, totalScore, maxScore]
+      required: [attemptId, quizId, status, startedAt, completedAt, totalScore, finalScore, maxScore]
       properties:
         attemptId: { type: integer }
         quizId: { type: integer }
@@ -2806,7 +2808,12 @@ components:
         startedAt: { type: string, format: date-time }
         completedAt: { type: [string, "null"], format: date-time }
         totalScore:
-          { type: [integer, "null"], description: "Number of correct answers, once completed." }
+          { type: [integer, "null"], description: "The automatic score: number of correct answers, once completed." }
+        finalScore:
+          type: [integer, "null"]
+          description: |
+            The score to show: the instructor's override (Feedback.totalScore) if there is one, otherwise
+            `totalScore`. Null until completed.
         maxScore: { type: integer, description: Number of questions. }
       example:
         attemptId: 7
@@ -2815,6 +2822,7 @@ components:
         startedAt: "2026-10-24T08:00:00.000Z"
         completedAt: "2026-10-24T08:38:12.000Z"
         totalScore: 21
+        finalScore: 21
         maxScore: 30
     AttemptSummary:
       allOf:
@@ -2933,6 +2941,7 @@ components:
           startedAt: "2026-10-24T08:00:00.000Z"
           completedAt: "2026-10-24T08:38:12.000Z"
           totalScore: 21
+          finalScore: 21
           maxScore: 30
         quiz:
           {
@@ -3152,7 +3161,7 @@ components:
           required: [averageScorePercent, scoredAttempts, averageMastery, masteredPercent, byCategory, bySkill]
           properties:
             averageScorePercent:
-              { type: [number, "null"], description: "Share of correct answers over all completed attempts (diagnostic included). Null with none." }
+              { type: [number, "null"], description: "Share of points over all completed attempts (diagnostic included), using each attempt's finalScore (the instructor's override when set). Null with none." }
             scoredAttempts: { type: integer }
             averageMastery: { type: [number, "null"], minimum: 0, maximum: 1 }
             masteredPercent:

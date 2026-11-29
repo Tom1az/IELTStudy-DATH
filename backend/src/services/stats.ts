@@ -203,14 +203,34 @@ const getCompletionStats = async (): Promise<CompletionStats> => {
   };
 };
 
-// Learning results: the share of correct answers over completed attempts, and BKT mastery
+// How far the instructors' score overrides move the sum of total_score over completed attempts,
+// so the average uses each attempt's final score (score_override ?? total_score). Only submitted
+// attempts can have feedback, and few have an override, so this reads just those rows.
+const overrideDelta = async () => {
+  const overrides = await orm.AttemptFeedback.where((f) => f.scoreOverride.isNotNull()).all();
+  if (overrides.length === 0) return 0;
+  const attempts = await orm.QuizAttempts.where((a) =>
+    and(a.attemptId.in(overrides.map((f) => f.attemptId)), a.completedAt.isNotNull()),
+  ).all();
+  const autoScore = new Map(attempts.map((a) => [a.attemptId, a.totalScore ?? 0]));
+  let delta = 0;
+  for (const f of overrides) {
+    const auto = autoScore.get(f.attemptId);
+    if (auto !== undefined) delta += f.scoreOverride! - auto;
+  }
+  return delta;
+};
+
+// Learning results: the share of points over completed attempts (instructor overrides included),
+// and BKT mastery, which follows question_responses and ignores overrides
 const getLearningStats = async (): Promise<LearningStats> => {
-  const [scores, skills, mastery] = await Promise.all([
+  const [scores, delta, skills, mastery] = await Promise.all([
     orm.QuizAttempts.where((a) => a.completedAt.isNotNull()).aggregate((agg) => ({
       count: agg.count(),
       correct: agg.sum("totalScore"),
       questions: agg.sum("maxScore"),
     })),
+    overrideDelta(),
     orm.Skills.orderBy((s) => s.skillId.asc()).all(),
     orm.UserSkillMastery.select("userId", "skillId", "masteryProb").all(),
   ]);
@@ -239,7 +259,7 @@ const getLearningStats = async (): Promise<LearningStats> => {
   const categories: SkillCategory[] = ["listening", "reading", "writing", "speaking"];
   return {
     averageScorePercent:
-      scores.questions && scores.questions > 0 ? round1(((scores.correct ?? 0) / scores.questions) * 100) : null,
+      scores.questions && scores.questions > 0 ? round1((((scores.correct ?? 0) + delta) / scores.questions) * 100) : null,
     scoredAttempts: scores.count,
     averageMastery: mastery.length === 0 ? null : round3(sum / mastery.length),
     masteredPercent: percentOf(mastered, mastery.length),

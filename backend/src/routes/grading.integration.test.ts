@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import app from "../app.ts";
 import { db } from "../prisma/db.ts";
+import { varchar } from "../utils/db-types.ts";
 import {
   authHeader,
   createAnsweredQuiz,
@@ -131,6 +132,84 @@ describe("instructor grading", () => {
       ["attempt.feedback", `/practice/result/${attempt.attemptId}`],
       ["attempt.feedback", `/practice/result/${attempt.attemptId}`],
     ]);
+  });
+
+  it("applies the score override as finalScore in the learner's history, result and the admin stats", async () => {
+    const { instructor, learner, attempt } = await setUp();
+    const asLearner = authHeader(learner.userId);
+
+    // Before any override, finalScore is the automatic score
+    const before = await request(app).get(`/api/v1/attempts/${attempt.attemptId}`).set("Authorization", asLearner);
+    expect(before.body.result.attempt).toMatchObject({ totalScore: 1, finalScore: 1 });
+
+    const saved = await request(app)
+      .put(`/api/v1/instructor/submissions/${attempt.attemptId}/feedback`)
+      .set("Authorization", authHeader(instructor.userId))
+      .send({ comment: "Answer not justified", totalScore: 0 });
+    expect(saved.status).toBe(200);
+
+    const history = await request(app).get("/api/v1/me/attempts").set("Authorization", asLearner);
+    expect(history.status).toBe(200);
+    const mine = history.body.attempts.find((a: { attemptId: number }) => a.attemptId === attempt.attemptId);
+    expect(mine).toMatchObject({ totalScore: 1, finalScore: 0, maxScore: 1 });
+    // The other course's attempt has no feedback, so its finalScore is its automatic score
+    const others = history.body.attempts.filter((a: { attemptId: number }) => a.attemptId !== attempt.attemptId);
+    expect(others).toHaveLength(1);
+    expect(others[0]).toMatchObject({ totalScore: 1, finalScore: 1 });
+
+    const result = await request(app).get(`/api/v1/attempts/${attempt.attemptId}`).set("Authorization", asLearner);
+    expect(result.status).toBe(200);
+    expect(result.body.result.attempt).toMatchObject({ totalScore: 1, finalScore: 0 });
+
+    // Clearing the override goes back to the automatic score
+    await request(app)
+      .put(`/api/v1/instructor/submissions/${attempt.attemptId}/feedback`)
+      .set("Authorization", authHeader(instructor.userId))
+      .send({ comment: "Answer not justified", totalScore: null });
+    const cleared = await request(app).get(`/api/v1/attempts/${attempt.attemptId}`).set("Authorization", asLearner);
+    expect(cleared.body.result.attempt).toMatchObject({ totalScore: 1, finalScore: 1 });
+
+    // Admin stats: two completed attempts of 1 point each; with the override, 1 of 2 points
+    await request(app)
+      .put(`/api/v1/instructor/submissions/${attempt.attemptId}/feedback`)
+      .set("Authorization", authHeader(instructor.userId))
+      .send({ comment: "Answer not justified", totalScore: 0 });
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const stats = await request(app).get("/api/v1/admin/stats").set("Authorization", authHeader(admin.userId));
+    expect(stats.status).toBe(200);
+    expect(stats.body.stats.learning).toMatchObject({ averageScorePercent: 50, scoredAttempts: 2 });
+  });
+
+  it("keeps one feedback row when two saves race, and doesn't notify again for the same feedback", async () => {
+    const { instructor, learner, attempt } = await setUp();
+    const header = authHeader(instructor.userId);
+    const put = (body: { comment: string; totalScore: number | null }) =>
+      request(app)
+        .put(`/api/v1/instructor/submissions/${attempt.attemptId}/feedback`)
+        .set("Authorization", header)
+        .send(body);
+
+    const [a, b] = await Promise.all([
+      put({ comment: "Well done", totalScore: 0 }),
+      put({ comment: "Well done", totalScore: 0 }),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(a.body.feedback).toMatchObject({ comment: "Well done", totalScore: 0 });
+    expect(b.body.feedback).toMatchObject({ comment: "Well done", totalScore: 0 });
+    expect(await db.orm.public.AttemptFeedback.where({ attemptId: attempt.attemptId }).all()).toHaveLength(1);
+
+    const countNotes = async () =>
+      (await db.orm.public.Notifications.where({ userId: learner.userId, type: varchar<64>("attempt.feedback") }).all()).length;
+    // The same feedback twice: only the save that created it notifies
+    expect(await countNotes()).toBe(1);
+
+    const again = await put({ comment: "Well done", totalScore: 0 });
+    expect(again.status).toBe(200);
+    expect(await countNotes()).toBe(1);
+
+    // A real change notifies again
+    await put({ comment: "Well done", totalScore: 1 });
+    expect(await countNotes()).toBe(2);
   });
 
   it("gives null feedback before any is written, and 403 to another learner", async () => {

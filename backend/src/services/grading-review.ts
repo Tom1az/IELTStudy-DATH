@@ -4,6 +4,7 @@
 // keeps the automatic score.
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
+import { isUniqueViolation } from "../utils/db-errors.ts";
 import { httpError } from "../utils/http-error.ts";
 import { notify } from "./notifications.ts";
 
@@ -119,8 +120,12 @@ export const findMySubmission = async (instructorId: number, attemptId: number) 
   return { attempt, submission };
 };
 
-// PUT /instructor/submissions/{attemptId}/feedback. Creates or replaces my feedback and tells
-// the learner, in one transaction.
+// PUT /instructor/submissions/{attemptId}/feedback. Creates or replaces my feedback and, when
+// it is new or its comment or score changed, tells the learner, in one transaction.
+//
+// Two saves at the same moment can both see no row and both insert: the primary key on
+// attempt_id lets one through and the other fails with a unique violation. That failure aborts
+// its transaction, so the save runs once more, now finds the row and updates it.
 export const saveFeedback = async (
   instructor: { userId: number; fullName: string },
   attemptId: number,
@@ -131,26 +136,48 @@ export const saveFeedback = async (
     throw httpError(400, `totalScore can't be more than the attempt's maxScore (${attempt.maxScore})`);
   }
 
-  const row = await db.transaction(async (tx) => {
-    const txOrm = tx.orm.public;
-    const existing = await txOrm.AttemptFeedback.first({ attemptId });
-    const values = {
-      instructorId: instructor.userId,
-      comment: input.comment,
-      scoreOverride: input.totalScore,
-    };
-    const saved = existing
-      ? await txOrm.AttemptFeedback.where({ attemptId }).update(values)
-      : await txOrm.AttemptFeedback.create({ attemptId, ...values });
+  const values = {
+    instructorId: instructor.userId,
+    comment: input.comment,
+    scoreOverride: input.totalScore,
+  };
 
-    await notify(txOrm, attempt.userId, {
-      type: "attempt.feedback",
-      title: `${instructor.fullName} left feedback on "${submission.quiz.title}"`,
-      body: input.comment || null,
-      link: `/practice/result/${attemptId}`,
+  const write = () =>
+    db.transaction(async (tx) => {
+      const txOrm = tx.orm.public;
+      const existing = await txOrm.AttemptFeedback.first({ attemptId });
+
+      const changed =
+        !existing ||
+        existing.comment !== values.comment ||
+        existing.scoreOverride !== values.scoreOverride;
+      // The same feedback saved again: nothing to write, nobody to tell
+      if (existing && !changed && existing.instructorId === values.instructorId) {
+        return existing;
+      }
+
+      const saved = existing
+        ? await txOrm.AttemptFeedback.where({ attemptId }).update(values)
+        : await txOrm.AttemptFeedback.create({ attemptId, ...values });
+
+      if (changed) {
+        await notify(txOrm, attempt.userId, {
+          type: "attempt.feedback",
+          title: `${instructor.fullName} left feedback on "${submission.quiz.title}"`,
+          body: input.comment || null,
+          link: `/practice/result/${attemptId}`,
+        });
+      }
+      return saved!;
     });
-    return saved!;
-  });
+
+  let row: FeedbackRow;
+  try {
+    row = await write();
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw err;
+    row = await write();
+  }
 
   return toFeedback(row, new Map([[instructor.userId, instructor.fullName]]));
 };
