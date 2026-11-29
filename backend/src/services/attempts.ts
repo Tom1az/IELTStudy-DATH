@@ -95,12 +95,13 @@ const questionMap = async (quizId: number) => {
 // it uses updateAndCount: the ORM's update() reads the matching row first and then updates it by
 // id alone, which lets two parallel submits both pass the check. With one statement, Postgres
 // makes the second wait for the first, then finds completed_at set and updates nothing.
-const finishAttempt = async (
+const finishAttemptIn = async (
+  tx: Tx,
   attempt: OpenAttempt,
   graded: GradedResponse[],
   close: { completedAt: Temporal.Instant; totalScore: number; maxScore: number },
 ) => {
-  return db.transaction(async (tx) => {
+  {
     const txOrm = tx.orm.public;
     const closedCount = await txOrm.QuizAttempts.where((a) =>
       and(a.attemptId.eq(attempt.attemptId), a.completedAt.isNull()),
@@ -119,7 +120,55 @@ const finishAttempt = async (
     }
 
     return (await txOrm.QuizAttempts.first({ attemptId: attempt.attemptId }))!;
-  });
+  }
+};
+
+const finishAttempt = (
+  attempt: OpenAttempt,
+  graded: GradedResponse[],
+  close: { completedAt: Temporal.Instant; totalScore: number; maxScore: number },
+) => db.transaction((tx) => finishAttemptIn(tx, attempt, graded, close));
+
+// Grades the autosaved answers of an attempt, the way the time limit close does (answers that no
+// longer fit their question are left out)
+const gradeDraft = async (attempt: OpenAttempt, draftAnswers: Json | null | undefined) => {
+  const { questions, byId } = await questionMap(attempt.quizId);
+  const saved = Object.entries(readDraft(draftAnswers))
+    .map(([questionId, value]) => ({ questionId: Number(questionId), ...value }))
+    .filter((s) => byId.has(s.questionId))
+    .sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.questionId - b.questionId)
+    .filter((s) => {
+      try {
+        checkAnswerShape(byId.get(s.questionId)!.questionType, s.answer, s.questionId);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  return { ...gradeResponses(byId, saved), maxScore: questions.length };
+};
+
+// Leaving a course closes the learner's open attempts on its quizzes, graded by their saved
+// answers, inside the caller's transaction (the leave and the close succeed or fail together).
+export const closeOpenAttemptsOfCourse = async (tx: Tx, userId: number, courseId: number) => {
+  const txOrm = tx.orm.public;
+  const lessons = await txOrm.Lessons.where({ courseId }).all();
+  if (lessons.length === 0) return;
+  const lessonIds = lessons.map((l) => l.lessonId);
+  const quizzes = await txOrm.Quizzes.where((q) => q.lessonId.in(lessonIds)).all();
+  if (quizzes.length === 0) return;
+  const quizIds = quizzes.map((q) => q.quizId);
+  const open = await txOrm.QuizAttempts.where((a) =>
+    and(a.userId.eq(userId), a.completedAt.isNull(), a.quizId.in(quizIds)),
+  ).all();
+  for (const attempt of open) {
+    const { graded, totalScore, maxScore } = await gradeDraft(attempt, attempt.draftAnswers);
+    await finishAttemptIn(tx, attempt, graded, {
+      completedAt: Temporal.Now.instant(),
+      totalScore,
+      maxScore,
+    });
+  }
 };
 
 // The quiz's deadline for an attempt, or null without a time limit
@@ -129,7 +178,9 @@ const deadlineOf = (attempt: OpenAttempt, quiz: { timeLimitSeconds: number | nul
     : attempt.startedAt.epochMilliseconds + quiz.timeLimitSeconds * 1000;
 
 const draftObject = (value: Json | null | undefined): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 
 // The saved answers only: keys that are question ids
 const readDraft = (value: Json | null | undefined): DraftAnswers =>
@@ -345,7 +396,10 @@ export const saveDraftAnswers = async (
     }
 
     // Postgres keeps microseconds, so a stale save later reports exactly this savedAt
-    const now = Temporal.Now.instant().round({ smallestUnit: "microsecond", roundingMode: "trunc" });
+    const now = Temporal.Now.instant().round({
+      smallestUnit: "microsecond",
+      roundingMode: "trunc",
+    });
     const previous = readDraft(row.draftAnswers);
     const next: Record<string, unknown> = {};
     for (const response of responses) {
@@ -383,7 +437,11 @@ export const getDraftAnswers = async (attempt: OpenAttempt) => {
 
   return {
     responses: Object.entries(readDraft(row.draftAnswers))
-      .map(([questionId, saved]) => ({ questionId: Number(questionId), answer: saved.answer, savedAt: saved.savedAt }))
+      .map(([questionId, saved]) => ({
+        questionId: Number(questionId),
+        answer: saved.answer,
+        savedAt: saved.savedAt,
+      }))
       .sort((a, b) => a.questionId - b.questionId),
     remainingSeconds,
     savedAt: row.draftSavedAt,

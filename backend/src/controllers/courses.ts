@@ -15,6 +15,7 @@ import { isUniqueViolation } from "../utils/db-errors.ts";
 import { varchar } from "../utils/db-types.ts";
 import { httpError } from "../utils/http-error.ts";
 import { likePattern, pageMeta, pageWindow } from "../utils/pagination.ts";
+import { closeOpenAttemptsOfCourse } from "../services/attempts.ts";
 import { audit } from "../services/audit.ts";
 import { notify, notifyMany } from "../services/notifications.ts";
 import type { PageQuery } from "../utils/pagination.ts";
@@ -57,7 +58,11 @@ const listCatalog = async (req: Request, res: Response) => {
   const { limit, offset } = pageWindow(paging);
   const [total, rows] = await Promise.all([
     countCourses(filtered),
-    filtered.orderBy((c) => c.courseId.asc()).limit(limit).offset(offset).all(),
+    filtered
+      .orderBy((c) => c.courseId.asc())
+      .limit(limit)
+      .offset(offset)
+      .all(),
   ]);
 
   return res.status(200).json({
@@ -398,14 +403,16 @@ const leaveCourse = async (req: Request, res: Response) => {
   const userId = req.user!.userId;
   const courseId: number = req.value!.params!.courseId;
 
-  const enrollment = await Enrollments.first({ userId, courseId });
-  if (!enrollment) {
-    throw httpError(404, "You are not enrolled in this course");
-  }
+  // One DELETE that counts its rows, then the open attempts are closed in the same transaction
+  await db.transaction(async (tx) => {
+    const removed = await tx.orm.public.Enrollments.where({ userId, courseId }).deleteAndCount();
+    if (removed === 0) {
+      throw httpError(404, "You are not enrolled in this course");
+    }
+    await closeOpenAttemptsOfCourse(tx, userId, courseId);
+  });
 
-  await Enrollments.where({ userId, courseId }).delete();
-
-  return res.status(200).json({ message: "Left the course" });
+  return res.status(204).send();
 };
 
 export default {
