@@ -16,7 +16,9 @@ export const resetDb = async () => {
     TRUNCATE TABLE
       users, courses, lessons, lesson_skills, passages_media, skills,
       questions, question_skills, quizzes, quiz_questions, quiz_attempts, question_responses,
-      user_skill_mastery, enrollments, lesson_progress, recommendations
+      user_skill_mastery, enrollments, lesson_progress, recommendations,
+      password_reset_tokens, admin_audit_logs, attempt_feedback, notifications,
+      lesson_comments, content_reports
     RESTART IDENTITY CASCADE
   `
     .affectedCount()
@@ -48,7 +50,8 @@ export const createTestUser = async (
 };
 
 // The `Authorization` header value for a user, as the frontend would send it
-export const authHeader = (userId: number) => `Bearer ${signToken(userId)}`;
+export const authHeader = (userId: number, passwordChangedAt: Temporal.Instant | null = null) =>
+  `Bearer ${signToken(userId, passwordChangedAt)}`;
 
 let skillCount = 0;
 
@@ -87,10 +90,11 @@ export const createTestLesson = async (options: {
   kind?: "core" | "remedial";
   orderIndex?: number;
   skillIds?: number[];
+  title?: string;
 }) => {
   const lesson = await db.orm.public.Lessons.create({
     courseId: options.courseId,
-    title: varchar<255>("Test lesson"),
+    title: varchar<255>(options.title ?? "Test lesson"),
     content: "Lesson body",
     kind: options.kind ?? "core",
     orderIndex: options.orderIndex ?? 0,

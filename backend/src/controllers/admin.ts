@@ -1,27 +1,49 @@
 import type { Request, Response } from "express";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
+import { audit, listAuditEntries, type AuditAction } from "../services/audit.ts";
 import { getUsageStats } from "../services/stats.ts";
 import { httpError } from "../utils/http-error.ts";
 import { toPublicUser } from "../utils/public-user.ts";
 import type { UserRole } from "../utils/public-user.ts";
+import { likePattern, pageMeta, pageWindow } from "../utils/pagination.ts";
+import type { PageQuery } from "../utils/pagination.ts";
 
 const Users = db.orm.public.Users;
 
-// Every user, oldest account first, optionally filtered by role and/or active status
+// One page of users, newest account first, optionally filtered by role, active status and `q`
+// (email or full name)
 const listUsers = async (req: Request, res: Response) => {
-  const { role, isActive }: { role?: UserRole; isActive?: boolean } = req.value!.query;
+  const {
+    role,
+    isActive,
+    q,
+    ...paging
+  }: { role?: UserRole; isActive?: boolean; q?: string } & PageQuery = req.value!.query;
 
   // Only the filters that were given go into the WHERE clause
-  const filter: { role?: UserRole; isActive?: boolean } = {};
-  if (role !== undefined) filter.role = role;
-  if (isActive !== undefined) filter.isActive = isActive;
+  const pattern = likePattern(q);
+  const filtered = Users.where((u) =>
+    and(
+      role !== undefined ? u.role.eq(role) : u.userId.isNotNull(),
+      isActive !== undefined ? u.isActive.eq(isActive) : u.userId.isNotNull(),
+      pattern ? or(u.email.ilike(pattern), u.fullName.ilike(pattern)) : u.userId.isNotNull(),
+    ),
+  );
 
-  const rows = await Users.where(filter)
-    .orderBy((u) => u.userId.asc())
-    .all();
+  const { limit, offset } = pageWindow(paging);
+  const [{ count }, rows] = await Promise.all([
+    filtered.aggregate((agg) => ({ count: agg.count() })),
+    filtered
+      .orderBy((u) => u.userId.desc())
+      .limit(limit)
+      .offset(offset)
+      .all(),
+  ]);
 
   return res.status(200).json({
     users: rows.map(toPublicUser),
+    ...pageMeta(count, paging),
     message: "Users",
   });
 };
@@ -42,10 +64,44 @@ const updateUserAccess = async (req: Request, res: Response) => {
   if (role !== undefined) changes.role = role;
   if (isActive !== undefined) changes.isActive = isActive;
 
-  const user = await Users.where({ userId }).update(changes);
-  if (!user) {
-    throw httpError(404, "User not found");
-  }
+  const adminId = req.user!.userId;
+  // The change and its audit entries are saved together or not at all
+  const user = await db.transaction(async (tx) => {
+    const orm = tx.orm.public;
+    // Lock the row first, so `before` (and the `from` in the log) is what this change replaces
+    await tx.execute(
+      db.raw.sql`SELECT 1 FROM users WHERE user_id = ${userId}::int FOR UPDATE`
+        .affectedCount()
+        .build(),
+    );
+    const before = await orm.Users.first({ userId });
+    if (!before) {
+      throw httpError(404, "User not found");
+    }
+    const updated = await orm.Users.where({ userId }).update(changes);
+    if (!updated) {
+      throw httpError(404, "User not found");
+    }
+    if (role !== undefined && role !== before.role) {
+      await audit(orm, adminId, {
+        action: "user.role_change",
+        targetType: "user",
+        targetId: userId,
+        summary: `Changed the role of ${before.email} from ${before.role} to ${role}`,
+        details: { from: before.role, to: role },
+      });
+    }
+    if (isActive !== undefined && isActive !== before.isActive) {
+      await audit(orm, adminId, {
+        action: isActive ? "user.activate" : "user.deactivate",
+        targetType: "user",
+        targetId: userId,
+        summary: `${isActive ? "Reactivated" : "Deactivated"} the account ${before.email}`,
+        details: null,
+      });
+    }
+    return updated;
+  });
 
   return res.status(200).json({
     user: toPublicUser(user),
@@ -60,7 +116,20 @@ const getStats = async (req: Request, res: Response) => {
   });
 };
 
+// GET /admin/audit: one page of entries, newest first, optionally for one action and/or one admin
+const listAudit = async (req: Request, res: Response) => {
+  const { action, actorId, ...paging }: { action?: AuditAction; actorId?: number } & PageQuery =
+    req.value!.query;
+  const { entries, meta } = await listAuditEntries({ action, actorId }, paging);
+  return res.status(200).json({
+    entries,
+    ...meta,
+    message: "Audit log",
+  });
+};
+
 export default {
+  listAudit,
   listUsers,
   updateUserAccess,
   getStats,

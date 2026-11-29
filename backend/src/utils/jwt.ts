@@ -12,16 +12,22 @@ const getSecret = () => {
   return secret;
 };
 
-export const signToken = (userId: number) => {
-  return jwt.sign({}, getSecret(), {
+// `pwd` binds the token to the password version: the epoch ms of users.password_changed_at, or 0
+// if the password was never changed. The auth middleware compares it with the database exactly.
+export const passwordVersion = (passwordChangedAt: Temporal.Instant | null) =>
+  passwordChangedAt === null ? 0 : passwordChangedAt.epochMilliseconds;
+
+export const signToken = (userId: number, passwordChangedAt: Temporal.Instant | null = null) => {
+  return jwt.sign({ pwd: passwordVersion(passwordChangedAt) }, getSecret(), {
     subject: String(userId),
     algorithm: ALGORITHM,
     expiresIn: EXPIRES_IN,
   });
 };
 
-// Returns the user id inside a valid token, or null if the token is bad, expired or signed
-// with another secret. Pinning the algorithm stops a token from choosing its own (e.g. "none").
+// Returns the user id and the issue time (seconds since the epoch) inside a valid token, or
+// null if the token is bad, expired or signed with another secret. Pinning the algorithm stops
+// a token from choosing its own (e.g. "none").
 export const verifyToken = (token: string) => {
   let payload;
   try {
@@ -34,6 +40,10 @@ export const verifyToken = (token: string) => {
 
   const userId = Number(payload.sub);
   if (!Number.isInteger(userId) || userId < 1) return null;
+  if (typeof payload.iat !== "number") return null;
 
-  return userId;
+  // Tokens from before this claim existed have none
+  const passwordVersion = typeof payload.pwd === "number" ? payload.pwd : null;
+
+  return { userId, issuedAt: payload.iat, passwordVersion };
 };

@@ -2,6 +2,8 @@
 // rows, loading related rows for a whole list with one IN query per table, as
 // services/course-views.ts does.
 import { db } from "../prisma/db.ts";
+import { describeChanges } from "./bkt.ts";
+import { getAttemptRecommendations } from "./recommender.ts";
 import type { Json } from "./questions.ts";
 import { buildQuizSummaries, loadQuestionSkillTags, loadQuizQuestions } from "./quiz-views.ts";
 import type { QuizSummary } from "./quiz-views.ts";
@@ -30,16 +32,30 @@ type ResponseRow = {
   responseTimeSeconds: number | null;
 };
 
-// The contract's Attempt
-export const toAttempt = (row: AttemptRow) => ({
+// The contract's Attempt. `totalScore` stays the automatic score; `finalScore` is the
+// instructor's override (attempt_feedback.score_override) when there is one. Only a submitted
+// attempt can have feedback, so an open attempt's finalScore is null like its totalScore.
+export const toAttempt = (row: AttemptRow, scoreOverride: number | null = null) => ({
   attemptId: row.attemptId,
   quizId: row.quizId,
   status: row.completedAt === null ? "in_progress" : "completed",
   startedAt: row.startedAt,
   completedAt: row.completedAt,
   totalScore: row.totalScore,
+  finalScore: scoreOverride ?? row.totalScore,
   maxScore: row.maxScore,
 });
+
+// attempt_feedback.score_override per attempt, for the attempts that have one
+const loadScoreOverrides = async (attemptIds: number[]) => {
+  const overrides = new Map<number, number>();
+  if (attemptIds.length === 0) return overrides;
+  const rows = await orm.AttemptFeedback.where((f) => f.attemptId.in(attemptIds)).all();
+  for (const row of rows) {
+    if (row.scoreOverride !== null) overrides.set(row.attemptId, row.scoreOverride);
+  }
+  return overrides;
+};
 
 // Share of correct answers, 0 to 100 with one decimal (21 of 30 -> 70). Null until submitted.
 const toScorePercent = (row: AttemptRow) => {
@@ -88,15 +104,15 @@ export const buildAttemptResult = async (row: AttemptRow) => {
   const [summary] = await buildQuizSummaries(quiz ? [quiz] : []);
 
   const isCompleted = row.completedAt !== null;
+  const overrides = isCompleted ? await loadScoreOverrides([row.attemptId]) : new Map<number, number>();
   return {
-    attempt: toAttempt(row),
+    attempt: toAttempt(row, overrides.get(row.attemptId) ?? null),
     quiz: summary,
     scorePercent: toScorePercent(row),
     responses: isCompleted ? await buildResponseResults(row) : [],
-    // Phase 3: BKT fills these in the submit transaction. Until then they are empty, as the
-    // contract says.
-    masteryChanges: [],
-    recommendations: [],
+    // Saved by the submit transaction (services/attempts.ts, finishAttempt)
+    masteryChanges: isCompleted ? await describeChanges(orm, row.masteryChanges) : [],
+    recommendations: isCompleted ? await getAttemptRecommendations(row.userId, row.attemptId) : [],
   };
 };
 
@@ -115,9 +131,16 @@ export const buildAttemptSummaries = async (rows: AttemptRow[]) => {
     summaryById.set(summary.quizId, summary);
   }
 
+  const overrides = await loadScoreOverrides(
+    rows.filter((row) => row.completedAt !== null).map((row) => row.attemptId),
+  );
+
   const result = [];
   for (const row of rows) {
-    result.push({ ...toAttempt(row), quiz: summaryById.get(row.quizId) });
+    result.push({
+      ...toAttempt(row, overrides.get(row.attemptId) ?? null),
+      quiz: summaryById.get(row.quizId),
+    });
   }
   return result;
 };

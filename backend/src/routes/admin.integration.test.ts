@@ -41,7 +41,7 @@ describe("admin routes: roles", () => {
 });
 
 describe("GET /api/v1/admin/users", () => {
-  it("lists every user in id order, with exactly the contract's User fields", async () => {
+  it("lists users newest first, with exactly the contract's User fields and the page meta", async () => {
     const { user: admin } = await createTestUser({ role: "admin" });
     await createTestUser();
     await createTestUser({ role: "instructor" });
@@ -51,7 +51,8 @@ describe("GET /api/v1/admin/users", () => {
       .set("Authorization", authHeader(admin.userId));
 
     expect(res.status).toBe(200);
-    expect(res.body.users.map((u: { userId: number }) => u.userId)).toEqual([1, 2, 3]);
+    expect(res.body.users.map((u: { userId: number }) => u.userId)).toEqual([3, 2, 1]);
+    expect(res.body).toMatchObject({ page: 1, pageSize: 20, total: 3, totalPages: 1 });
     for (const user of res.body.users) {
       expect(Object.keys(user).sort()).toEqual(
         ["createdAt", "email", "fullName", "isActive", "role", "targetBand", "userId"].sort(),
@@ -70,8 +71,8 @@ describe("GET /api/v1/admin/users", () => {
       .get("/api/v1/admin/users?role=learner")
       .set("Authorization", header);
     expect(learners.body.users.map((u: { userId: number }) => u.userId)).toEqual([
-      learner.userId,
       inactive.userId,
+      learner.userId,
     ]);
 
     const deactivated = await request(app)
@@ -87,10 +88,57 @@ describe("GET /api/v1/admin/users", () => {
     expect(both.body.users.map((u: { userId: number }) => u.userId)).toEqual([instructor.userId]);
   });
 
+  it("searches the email and the full name, case-insensitively", async () => {
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const { user: alice } = await createTestUser({ email: "alice.smith@test.dev" });
+    await createTestUser({ email: "bob@test.dev" });
+    await db.orm.public.Users.where({ userId: alice.userId }).update({
+      fullName: "Alice Nguyen" as never,
+    });
+    const header = authHeader(admin.userId);
+
+    const byEmail = await request(app).get("/api/v1/admin/users?q=SMITH").set("Authorization", header);
+    expect(byEmail.body.users.map((u: { userId: number }) => u.userId)).toEqual([alice.userId]);
+
+    const byName = await request(app).get("/api/v1/admin/users?q=nguyen").set("Authorization", header);
+    expect(byName.body.users.map((u: { userId: number }) => u.userId)).toEqual([alice.userId]);
+
+    // `%` and `_` are searched as text, not as wildcards
+    const wildcard = await request(app).get("/api/v1/admin/users?q=%25").set("Authorization", header);
+    expect(wildcard.body.users).toEqual([]);
+    expect(wildcard.body).toMatchObject({ total: 0, totalPages: 1 });
+  });
+
+  it("pages the list: first page, last page, a page past the end", async () => {
+    const { user: admin } = await createTestUser({ role: "admin" });
+    for (let i = 0; i < 4; i++) await createTestUser();
+    const header = authHeader(admin.userId);
+
+    const first = await request(app)
+      .get("/api/v1/admin/users?page=1&pageSize=2")
+      .set("Authorization", header);
+    expect(first.body.users.map((u: { userId: number }) => u.userId)).toEqual([5, 4]);
+    expect(first.body).toMatchObject({ page: 1, pageSize: 2, total: 5, totalPages: 3 });
+
+    const last = await request(app)
+      .get("/api/v1/admin/users?page=3&pageSize=2")
+      .set("Authorization", header);
+    expect(last.body.users.map((u: { userId: number }) => u.userId)).toEqual([1]);
+
+    const past = await request(app)
+      .get("/api/v1/admin/users?page=9&pageSize=2")
+      .set("Authorization", header);
+    expect(past.status).toBe(200);
+    expect(past.body.users).toEqual([]);
+    expect(past.body).toMatchObject({ page: 9, total: 5, totalPages: 3 });
+  });
+
   it.each([
     ["an unknown role", "?role=superuser"],
     ["a non-boolean isActive", "?isActive=maybe"],
     ["an unknown filter", "?email=a@test.dev"],
+    ["a pageSize above 100", "?pageSize=101"],
+    ["page 0", "?page=0"],
   ])("returns 400 for %s", async (_label, query) => {
     const { user: admin } = await createTestUser({ role: "admin" });
 
@@ -241,7 +289,7 @@ describe("GET /api/v1/admin/stats", () => {
       .set("Authorization", authHeader(admin.userId));
 
     expect(res.status).toBe(200);
-    expect(res.body.stats).toEqual({
+    expect(res.body.stats).toMatchObject({
       users: { total: 1, active: 1, inactive: 0, byRole: { learner: 0, instructor: 0, admin: 1 } },
       courses: {
         total: 0,
@@ -320,7 +368,7 @@ describe("GET /api/v1/admin/stats", () => {
       .set("Authorization", authHeader(admin.userId));
 
     expect(res.status).toBe(200);
-    expect(res.body.stats).toEqual({
+    expect(res.body.stats).toMatchObject({
       users: { total: 6, active: 5, inactive: 1, byRole: { learner: 4, instructor: 1, admin: 1 } },
       courses: {
         total: 4,
@@ -330,5 +378,42 @@ describe("GET /api/v1/admin/stats", () => {
       attempts: { completed: 3, completedLast7Days: 2 },
       activeLearnersLast7Days: 1,
     });
+  });
+});
+
+describe("GET /api/v1/admin/stats: completion and learning", () => {
+  it("reports completion per approved course and learning results", async () => {
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const { user: instructor } = await createTestUser({ role: "instructor" });
+    const { user: a } = await createTestUser();
+    const { user: b } = await createTestUser();
+    const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
+    const l1 = await createTestLesson({ courseId: course.courseId, orderIndex: 0 });
+    const l2 = await createTestLesson({ courseId: course.courseId, orderIndex: 1 });
+    await enrollTestUser(a.userId, course.courseId);
+    await enrollTestUser(b.userId, course.courseId);
+    for (const lessonId of [l1.lessonId, l2.lessonId]) {
+      await db.orm.public.LessonProgress.create({ userId: a.userId, lessonId, status: "completed", completedAt: Temporal.Now.instant() });
+    }
+    await db.orm.public.LessonProgress.create({ userId: b.userId, lessonId: l1.lessonId, status: "completed", completedAt: Temporal.Now.instant() });
+    // One completed attempt with 1 of 1 correct
+    await createAnsweredQuiz({ lessonId: l1.lessonId, createdById: instructor.userId, learnerId: a.userId });
+
+    const res = await request(app).get("/api/v1/admin/stats").set("Authorization", authHeader(admin.userId));
+    expect(res.status).toBe(200);
+    expect(res.body.stats.completion).toEqual({
+      averageProgressPercent: 75,
+      completionRatePercent: 50,
+      courses: [
+        { courseId: course.courseId, title: "Test course", coreLessons: 2, enrolled: 2, completed: 1, completionRatePercent: 50, averageProgressPercent: 75 },
+      ],
+    });
+    expect(res.body.stats.learning).toMatchObject({
+      averageScorePercent: 100,
+      scoredAttempts: 1,
+      averageMastery: null,
+      masteredPercent: null,
+    });
+    expect(res.body.stats.learning.byCategory).toHaveLength(4);
   });
 });

@@ -194,7 +194,10 @@ describe("POST /api/v1/attempts/:attemptId/submit", () => {
     const result = res.body.result;
     expect(result.attempt).toMatchObject({ status: "completed", totalScore: 3, maxScore: 3 });
     expect(result.scorePercent).toBe(100);
-    expect(result.masteryChanges).toEqual([]);
+    // BKT ran in the same transaction: the question's skill was measured. No lesson is tagged
+    // with it, so there is nothing to recommend.
+    expect(result.masteryChanges).toHaveLength(1);
+    expect(result.masteryChanges[0].before).toBeNull();
     expect(result.recommendations).toEqual([]);
 
     // Responses come in quiz order; attemptOrder is the order they were sent in
@@ -435,6 +438,22 @@ describe("GET /api/v1/me/attempts", () => {
       .set("Authorization", authHeader(learner.userId));
     expect(none.status).toBe(200);
     expect(none.body.attempts).toEqual([]);
+    expect(none.body).toMatchObject({ page: 1, total: 0, totalPages: 1 });
+
+    const paged = await request(app)
+      .get("/api/v1/me/attempts?page=2&pageSize=1")
+      .set("Authorization", authHeader(learner.userId));
+    expect(paged.body.attempts.map((a: { attemptId: number }) => a.attemptId)).toEqual([first]);
+    expect(paged.body).toMatchObject({ page: 2, pageSize: 1, total: 2, totalPages: 2 });
+
+    const done = await request(app)
+      .get("/api/v1/me/attempts?status=completed")
+      .set("Authorization", authHeader(learner.userId));
+    expect(done.body.attempts.map((a: { attemptId: number }) => a.attemptId)).toEqual([first]);
+    const open = await request(app)
+      .get("/api/v1/me/attempts?status=in_progress")
+      .set("Authorization", authHeader(learner.userId));
+    expect(open.body.attempts.map((a: { attemptId: number }) => a.attemptId)).toEqual([second]);
   });
 
   it("is for learners only (403)", async () => {
@@ -561,6 +580,32 @@ describe("quiz time limit", () => {
     expect(res.body.attempt.attemptId).toBe(attemptId);
   });
 
+  it("grades only the answers autosaved before the deadline when it closes an attempt", async () => {
+    const { quiz, learner, tfng, choice } = await setUp();
+    await setLimit(quiz.quizId, 60);
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+    await startedAgo(attemptId, 600);
+    const row = (await db.orm.public.QuizAttempts.first({ attemptId }))!;
+    const at = (seconds: number) =>
+      Temporal.Instant.fromEpochMilliseconds(row.startedAt.epochMilliseconds + seconds * 1000).toString();
+    // tfng was answered (correctly) 20 s in; the choice question 200 s in, long after the deadline
+    await db.orm.public.QuizAttempts.where({ attemptId }).update({
+      draftAnswers: {
+        [tfng.questionId]: { answer: "true", savedAt: at(20) },
+        [choice.questionId]: { answer: "B", savedAt: at(200) },
+      },
+    });
+
+    const res = await getResult(attemptId, learner.userId);
+
+    expect(res.body.result.attempt.status).toBe("completed");
+    expect(res.body.result.attempt.totalScore).toBe(1);
+    const rows = await db.orm.public.QuestionResponses.where({ attemptId }).all();
+    expect(rows.map((r) => r.questionId)).toEqual([tfng.questionId]);
+    // The answers are evidence, so BKT ran in the same transaction
+    expect(res.body.result.masteryChanges).toHaveLength(1);
+  });
+
   it("never auto-closes the diagnostic, so it can still be completed", async () => {
     const { instructor, tfng, learner } = await setUp();
     const diagnostic = await createTestQuiz({
@@ -577,5 +622,128 @@ describe("quiz time limit", () => {
     expect(res.status).toBe(200);
     expect(res.body.attempt.attemptId).toBe(attemptId);
     expect(res.body.attempt.completedAt).toBeNull();
+  });
+});
+
+describe("autosave (PUT / GET /api/v1/attempts/:attemptId/answers)", () => {
+  const save = (attemptId: number, userId: number, responses: object[]) =>
+    request(app)
+      .put(`/api/v1/attempts/${attemptId}/answers`)
+      .set("Authorization", authHeader(userId))
+      .send({ responses, remainingSeconds: 123 });
+  const load = (attemptId: number, userId: number) =>
+    request(app).get(`/api/v1/attempts/${attemptId}/answers`).set("Authorization", authHeader(userId));
+
+  it("saves the answers, keeps an unchanged answer's savedAt, and reads them back", async () => {
+    const { quiz, learner, tfng, choice } = await setUp();
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+
+    const first = await save(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "true" }]);
+    expect(first.status).toBe(200);
+    expect(first.body.savedAt).toBeTruthy();
+    const before = await load(attemptId, learner.userId);
+    const firstSavedAt = before.body.responses[0].savedAt;
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await save(attemptId, learner.userId, [
+      { questionId: tfng.questionId, answer: "true" },
+      { questionId: choice.questionId, answer: "A" },
+    ]);
+    const after = await load(attemptId, learner.userId);
+    expect(after.status).toBe(200);
+    expect(after.body.responses).toEqual([
+      { questionId: tfng.questionId, answer: "true", savedAt: firstSavedAt },
+      { questionId: choice.questionId, answer: "A", savedAt: expect.any(String) },
+    ]);
+    expect(after.body.responses[1].savedAt > firstSavedAt).toBe(true);
+    // No time limit, so no time left to report; the client's remainingSeconds is ignored
+    expect(after.body.remainingSeconds).toBeNull();
+    expect(after.body.savedAt).not.toBeNull();
+  });
+
+  it("reports the server's time left on a timed quiz", async () => {
+    const { quiz, learner } = await setUp();
+    await db.orm.public.Quizzes.where({ quizId: quiz.quizId }).update({ timeLimitSeconds: 600 });
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+    const res = await load(attemptId, learner.userId);
+    expect(res.body.remainingSeconds).toBeGreaterThan(590);
+    expect(res.body.remainingSeconds).toBeLessThanOrEqual(600);
+    expect(res.body.responses).toEqual([]);
+    expect(res.body.savedAt).toBeNull();
+  });
+
+  it("rejects a question outside the quiz (400), another learner (403), and a submitted attempt (409)", async () => {
+    const { quiz, learner, tfng } = await setUp();
+    const { user: other } = await createTestUser();
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+
+    expect((await save(attemptId, learner.userId, [{ questionId: 9999, answer: "x" }])).status).toBe(400);
+    expect((await save(attemptId, other.userId, [])).status).toBe(403);
+
+    await submit(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "true" }]);
+    const late = await save(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "false" }]);
+    expect(late.status).toBe(409);
+  });
+
+  const saveSeq = (attemptId: number, userId: number, responses: object[], clientSeq: number) =>
+    request(app)
+      .put(`/api/v1/attempts/${attemptId}/answers`)
+      .set("Authorization", authHeader(userId))
+      .send({ responses, clientSeq });
+
+  it("ignores a save that arrives after a newer one (clientSeq)", async () => {
+    const { quiz, learner, tfng, choice } = await setUp();
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+
+    const newer = await saveSeq(attemptId, learner.userId, [
+      { questionId: tfng.questionId, answer: "false" },
+      { questionId: choice.questionId, answer: "B" },
+    ], 2);
+    expect(newer.status).toBe(200);
+    expect(newer.body.stale).toBe(false);
+
+    const older = await saveSeq(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "true" }], 1);
+    expect(older.status).toBe(200);
+    expect(older.body.stale).toBe(true);
+    expect(older.body.savedAt).toBe(newer.body.savedAt);
+
+    const after = await load(attemptId, learner.userId);
+    expect(after.body.responses.map((r: { questionId: number; answer: unknown }) => [r.questionId, r.answer])).toEqual([
+      [tfng.questionId, "false"],
+      [choice.questionId, "B"],
+    ]);
+    expect(after.body.savedAt).toBe(newer.body.savedAt);
+
+    // The same or a higher clientSeq is applied; so is a save without one (older clients)
+    expect((await saveSeq(attemptId, learner.userId, [], 2)).body.stale).toBe(false);
+    expect((await save(attemptId, learner.userId, [])).body.stale).toBe(false);
+    expect((await saveSeq(attemptId, learner.userId, [], 1)).body.stale).toBe(true);
+    expect((await saveSeq(attemptId, learner.userId, [], -1)).status).toBe(400);
+  });
+
+  it("applies parallel saves one at a time and keeps the newest", async () => {
+    const { quiz, learner, tfng, choice, matching } = await setUp();
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+    const answers = [
+      { questionId: tfng.questionId, answer: "true" },
+      { questionId: choice.questionId, answer: "A" },
+      { questionId: matching.questionId, answer: { B: "ii", C: "i" } },
+    ];
+
+    // Save n holds the first n answers; they all race
+    const results = await Promise.all(
+      [1, 2, 3].map((n) => saveSeq(attemptId, learner.userId, answers.slice(0, n), n)),
+    );
+    for (const res of results) expect(res.status).toBe(200);
+
+    // Whatever order they ran in, the newest save (3) is the one kept
+    const after = await load(attemptId, learner.userId);
+    expect(after.body.responses.map((r: { questionId: number }) => r.questionId)).toEqual(
+      answers.map((a) => a.questionId).sort((a, b) => a - b),
+    );
+    const kept = results.find((res) => !res.body.stale && res.body.savedAt === after.body.savedAt);
+    expect(kept).toBeDefined();
+    // Every save that was ignored came in after save 3 had been applied
+    expect(results[2]!.body.stale).toBe(false);
   });
 });
