@@ -48,7 +48,7 @@ const register = async (req: Request, res: Response) => {
 
   return res.status(201).json({
     user: toPublicUser(user),
-    token: signToken(user.userId),
+    token: signToken(user.userId, user.passwordChangedAt),
     message: "Account created",
   });
 };
@@ -70,7 +70,7 @@ const login = async (req: Request, res: Response) => {
 
   return res.status(200).json({
     user: toPublicUser(user),
-    token: signToken(user.userId),
+    token: signToken(user.userId, user.passwordChangedAt),
     message: "Logged in",
   });
 };
@@ -85,11 +85,10 @@ const RESET_INVALID = "This reset link is invalid or has expired. Ask for a new 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 // Always the same 200, so the endpoint can't tell anyone which emails have accounts
-const forgotPassword = async (req: Request, res: Response) => {
-  const { email } = req.value!.body;
-  const user = await Users.first({ email });
-
-  if (user && user.isActive) {
+// Creates the reset token and sends the mail. Runs after the response, so known and unknown
+// emails answer in the same time. Never rejects.
+const sendResetLink = async (user: { userId: number; email: string; fullName: string }) => {
+  try {
     const token = randomBytes(32).toString("base64url");
     const now = Temporal.Now.instant();
 
@@ -108,17 +107,27 @@ const forgotPassword = async (req: Request, res: Response) => {
     });
 
     const link = `${appUrl()}/reset-password?token=${token}`;
-    // Not awaited: a slow mail provider must not make known emails answer slower than unknown ones
-    void sendMail({
+    await sendMail({
       to: user.email,
       subject: "Reset your IELTStudy password",
       text:
         `Hi ${user.fullName},\n\nSomeone (hopefully you) asked to reset your IELTStudy password. ` +
         `Open this link within ${RESET_TOKEN_MINUTES} minutes to choose a new one:\n\n${link}\n\n` +
         "If you didn't ask for this, you can ignore this email: your password stays the same.",
-    }).catch((err: unknown) => {
-      console.error("Could not send the password reset email:", err);
     });
+  } catch (err) {
+    console.error("Could not send the password reset email:", err);
+  }
+};
+
+const forgotPassword = async (req: Request, res: Response) => {
+  const { email } = req.value!.body;
+  const user = await Users.first({ email });
+
+  if (user && user.isActive) {
+    const job = sendResetLink(user);
+    // Tests wait for the job so they can read the outbox; in production it is not awaited
+    if (process.env.NODE_ENV === "test") await job;
   }
 
   return res.status(200).json({ message: RESET_SENT });

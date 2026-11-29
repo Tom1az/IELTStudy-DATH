@@ -93,6 +93,28 @@ describe("POST /api/v1/auth/reset-password", () => {
     expect(again.status).toBe(400);
   });
 
+  it("rejects a token issued in the same second as the reset, and the new login works at once", async () => {
+    const { user } = await createTestUser({ email: "same@test.dev" });
+    const sameSecond = authHeader(user.userId);
+
+    await request(app).post("/api/v1/auth/forgot-password").send({ email: "same@test.dev" });
+    await flush();
+    const res = await request(app)
+      .post("/api/v1/auth/reset-password")
+      .send({ token: lastToken()!, password: "brand-new-password" });
+    expect(res.status).toBe(200);
+
+    const stale = await request(app).get("/api/v1/me").set("Authorization", sameSecond);
+    expect(stale.status).toBe(401);
+
+    const login = await request(app)
+      .post("/api/v1/auth/login")
+      .send({ email: "same@test.dev", password: "brand-new-password" });
+    expect(login.status).toBe(200);
+    const fresh = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${login.body.token}`);
+    expect(fresh.status).toBe(200);
+  });
+
   it("refuses an expired token, an unknown token and a link replaced by a newer one", async () => {
     const { user } = await createTestUser({ email: "exp@test.dev" });
 

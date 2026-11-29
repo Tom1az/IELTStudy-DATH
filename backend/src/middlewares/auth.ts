@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { db } from "../prisma/db.ts";
 import { httpError } from "../utils/http-error.ts";
-import { verifyToken } from "../utils/jwt.ts";
+import { passwordVersion, verifyToken } from "../utils/jwt.ts";
 import { toPublicUser } from "../utils/public-user.ts";
 import type { UserRole } from "../utils/public-user.ts";
 
@@ -25,12 +25,12 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
   if (!user) {
     throw httpError(401, "Please log in");
   }
-  // A password reset logs out every session that logged in before it. `iat` has whole seconds,
-  // so a token from the same second as the change still counts as newer.
-  if (
-    user.passwordChangedAt !== null &&
-    verified.issuedAt < Math.floor(user.passwordChangedAt.epochMilliseconds / 1000)
-  ) {
+  // A password reset logs out every session issued before it. The token carries the password
+  // version it was issued for and must match the database exactly (no second-resolution race).
+  // A token without the claim is only valid for a user who never changed their password.
+  const currentVersion = passwordVersion(user.passwordChangedAt);
+  const tokenVersion = verified.passwordVersion ?? (currentVersion === 0 ? 0 : null);
+  if (tokenVersion !== currentVersion) {
     throw httpError(401, "Your password was changed. Please log in again");
   }
   if (!user.isActive) {

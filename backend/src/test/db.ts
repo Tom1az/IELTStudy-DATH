@@ -50,7 +50,8 @@ export const createTestUser = async (
 };
 
 // The `Authorization` header value for a user, as the frontend would send it
-export const authHeader = (userId: number) => `Bearer ${signToken(userId)}`;
+export const authHeader = (userId: number, passwordChangedAt: Temporal.Instant | null = null) =>
+  `Bearer ${signToken(userId, passwordChangedAt)}`;
 
 let skillCount = 0;
 
