@@ -9,6 +9,7 @@ import { Avatar } from "@/components/ui";
 import { NotificationBell } from "@/components/NotificationBell";
 import { cx } from "@/lib/format";
 import { Logo } from "./Logo";
+import { NotificationBell } from "@/components/NotificationBell";
 
 export interface NavItem {
   href: string;
