@@ -96,7 +96,7 @@ Ported into the backend on 2026-11-24 (`advanced/` removed): BKT, the recommende
 ## Phase 6 — Evaluation (spec weeks 45–48)
 
 - [x] Simulation: BKT recommender vs. sequential curriculum vs. popularity baseline (`backend/src/modules/adaptive/simulator.ts`, `npm run eval`, run in CI)
-- [x] Report learning gain (target ≥ 15%), Precision@3, MRR, time-to-mastery (target 20–30% less): `docs/EVALUATION.md` (+16.6 % gain, P@3 0.89, −43.8 % time)
+- [x] Report learning gain (target ≥ 15%), Precision@3, MRR, time-to-mastery (target 20–30% less): `docs/EVALUATION.md` (EdNet-calibrated: +11.5 % gain, below the 15 % target; P@3 0.857; −42.6 % time. Hand-tuned: +16.6 %)
 
 ## Phase 7 — Hardening and deployment (spec weeks 49–50)
 
@@ -138,7 +138,7 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Fixed: rate limits keyed on the proxy's address in production (`TRUST_PROXY`, per address and email)
 - [x] Removed: `advanced/` leftovers, the root `package.json`, unused placeholder pages and dead "not available" branches
 - [x] EdNet calibration in `ml/fit_bkt.py` (`--ednet-kt1`, `--ednet-questions`), as the proposal plans; tested on a synthetic data set in the EdNet-KT1 layout
-- [ ] Download EdNet-KT1 + EdNet-Contents into `ml/data/`, run the calibrated fit and commit the new parameters (both JSON files)
+- [x] EdNet-calibrated fit run on EdNet-KT1 (1,116 users, 120,909 answers) and committed; results and the learning-gain shortfall in `docs/EVALUATION.md`
 - [ ] Disclose AI assistance in the final report (brief §6)
 
 ## Restructure (2026-12-02)

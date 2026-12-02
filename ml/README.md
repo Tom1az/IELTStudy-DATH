@@ -1,57 +1,80 @@
-# ml/ — offline BKT calibration
+# IELTStudy — ML (BKT parameters)
 
-Offline pipeline. Use the repo-root virtualenv:
+The backend's Bayesian Knowledge Tracing needs four numbers per micro-skill. This folder fits them
+**offline** with [pyBKT](https://github.com/CAHLR/pyBKT) and exports them as JSON for the API.
+
+| Parameter | Meaning |
+| --- | --- |
+| `pInit` | Chance the learner already knows the skill before any evidence |
+| `pLearn` | Chance of learning it from one practice opportunity |
+| `pGuess` | Chance of a right answer without knowing it |
+| `pSlip` | Chance of a wrong answer although knowing it |
+
+`pForget` is not fitted and stays 0.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `fit_bkt.py` | The fitting script |
+| `simulation_params.json` | Assumed starting parameters per skill, used to generate simulated learners |
+| `output/bkt_params.json` | The result. The script writes an identical copy to `backend/src/config/bkt-params.json`, which the API reads (the API's Docker image only contains `backend/`); CI checks the two match |
+| `requirements.txt` | Python packages |
+| `data/` | Downloaded data sets (EdNet), not committed |
+
+## Run it
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate     # from the repository root
 pip install -r ml/requirements.txt
+
+python ml/fit_bkt.py                                   # simulated learners only
+python ml/fit_bkt.py --ednet-kt1 ml/data/EdNet-KT1/KT1 \
+                     --ednet-questions ml/data/EdNet-Contents/contents/questions.csv
+                                                       # calibrated on EdNet (recommended)
+python ml/fit_bkt.py ... --no-write                    # only print, change no file
+python ml/fit_bkt.py --responses real.csv              # add real answers from the database
 ```
 
-## BKT parameters (Phase 3)
+After re-fitting, commit **both** JSON files, then run `cd backend && npm run eval` to see the
+effect on the recommender.
 
-```bash
-python ml/fit_bkt.py                       # simulated learners only
-python ml/fit_bkt.py --responses real.csv  # plus real responses exported from Postgres
-```
+## How the fit works
 
-Writes `ml/output/bkt_params.json`: per skill `pInit`, `pLearn`, `pGuess`, `pSlip`, `pForget`
-(forgetting is not fitted, so it is 0), keyed by `skills.skill_code`. The script also writes an identical
-`backend/src/config/bkt-params.json`, which the backend reads at start-up
-(`backend/src/modules/adaptive/bkt-params.ts`; the Docker image only contains `backend/`). CI checks the two
-files match. A skill missing from it uses `defaults`. Commit both after re-fitting.
+The platform does not have enough real answers yet to fit 20 skills, so:
 
-**Data.** The platform has too few real answers to fit 20 skills, so each skill gets 300 simulated
-learners who follow standard BKT with the assumed parameters in `simulation_params.json`
-(optionally calibrated on EdNet, below; jittered
-±25 % per learner) and answer 6–20 questions. Real responses, when exported (the SQL is in the
-docstring of `fit_bkt.py`), are added to the same skill's data. pyBKT fits each skill with EM
-(5 restarts) and the results are clamped to plausible ranges (guess ≤ 0.4, slip ≤ 0.3), so a
-degenerate fit can't invert the model.
+1. **Calibrate on EdNet (optional, recommended).** EdNet-KT1 is a public log of TOEIC learners'
+   answers (Riiid). The script reads a random sample of users (`--ednet-users`, default 2000),
+   marks each answer right or wrong, and fits pyBKT once per TOEIC part. Each part stands in for
+   an IELTS skill category:
 
-**EdNet calibration.** As the proposal plans, the simulation can be calibrated on EdNet-KT1
-(TOEIC learners' answer logs, Riiid; https://github.com/riiid/ednet):
+   | TOEIC part | Tests | Calibrates |
+   | --- | --- | --- |
+   | 1–4 | photos, question-response, conversations, talks | Listening skills |
+   | 5–6 | grammar and vocabulary in sentences and texts | Writing skills (our writing questions are error recognition and cohesion) |
+   | 7 | reading comprehension | Reading skills |
+   | all parts | — | Speaking skills (TOEIC has no speaking part) |
 
-1. Download **EdNet-KT1** and **EdNet-Contents** from the links in that repository's README and
-   unzip them under `ml/data/` (git-ignored; KT1 has one CSV per user, about 780,000 files).
-2. Run:
-   ```bash
-   python ml/fit_bkt.py --ednet-kt1 ml/data/EdNet-KT1/KT1 \
-                        --ednet-questions ml/data/EdNet-Contents/contents/questions.csv
-   ```
-   Add `--no-write` first to look at the results without changing the committed parameters.
+   The assumed parameters are then moved halfway towards EdNet's (`--ednet-weight`, 0.5):
+   `parameter = 0.5 × assumed + 0.5 × EdNet`.
 
-pyBKT fits one model per TOEIC part on a sample of users (`--ednet-users`, 2000 by default; at most
-`--ednet-max-rows` answers per part, 20,000 by default, to bound the run time). Parts stand in for
-IELTS categories: 1–4 → Listening, 5–6 (grammar, vocabulary, text completion) → Writing, 7 → Reading;
-Speaking has no TOEIC counterpart and takes the mean of all parts. Each skill's simulated learners
-are then generated from `(1 − w)·assumed + w·EdNet category` (`--ednet-weight`, 0.5). The output
-JSON keeps the EdNet fit per part and per category under `data.ednet`. TOEIC is not IELTS, so EdNet
-calibrates the simulation rather than replacing it; say so in the report.
+2. **Simulate learners.** For each skill, 300 simulated learners answer 6–20 questions following
+   BKT with those parameters (each learner's values vary by up to ±25 %).
+3. **Fit.** pyBKT fits each skill on its simulated answers (plus real answers, if given). The
+   results are kept in sensible ranges (guess ≤ 0.4, slip ≤ 0.3) so a bad fit can't turn the
+   model upside down.
 
-**Compatibility.** pyBKT 1.4.3 predates scikit-learn 1.9 and NumPy 2.4; `fit_bkt.py` works around
-both at import time (see `_import_pybkt`), so no package in `site-packages` is edited.
+The output JSON records how it was made under `data` (including EdNet's fit per part and per
+category), so the report can quote it. TOEIC is not IELTS: EdNet shapes the simulated learners,
+it does not measure IELTS learners. Results: [`../docs/EVALUATION.md`](../docs/EVALUATION.md).
 
-## Evaluation (Phase 6)
+## Getting EdNet
 
-`backend/src/modules/adaptive/simulator.ts` (moved from `advanced/`) compares the BKT recommender with a
-sequential curriculum and a popularity baseline: `cd backend && npm run eval`.
+Download **EdNet-KT1** and **EdNet-Contents** from the links in
+<https://github.com/riiid/ednet> and unzip them so you have `ml/data/EdNet-KT1/KT1/u*.csv` (about
+780,000 files) and `ml/data/EdNet-Contents/contents/questions.csv`.
+
+## Compatibility note
+
+pyBKT 1.4.3 is older than scikit-learn 1.9 and NumPy 2.4. `fit_bkt.py` works around both when it
+imports pyBKT (`_import_pybkt`), so nothing in `site-packages` has to be edited.
