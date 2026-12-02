@@ -7,7 +7,6 @@ import type { AuditEntry } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
 import { Avatar, EmptyState, ErrorState, PageHeader, PageLoader, Pagination, Select, StatusPill } from "@/components/ui";
-import { NotAvailable } from "@/components/NotAvailable";
 
 /** Destructive or irreversible actions are the ones an admin scans for, so they are tinted. */
 function ActionPill({ action }: { action: string }) {
@@ -37,15 +36,7 @@ export default function AuditLogPage() {
   const { data, error, loading, reload } = useAsync(() => adminApi.audit({ action, actorId, page }), [action, actorId, page]);
 
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (loading && !data) return <PageLoader label="Reading the log…" />;
-  // The backend doesn't record an audit log yet
-  if (!data) {
-    return (
-      <NotAvailable eyebrow="Admin" title="Audit log">
-        The backend does not record an audit log yet. This page starts working as soon as <code>GET /admin/audit</code> answers.
-      </NotAvailable>
-    );
-  }
+  if (loading || !data) return <PageLoader label="Reading the log…" />;
 
   const reset = () => { setAction("all"); setActorId("all"); setPage(1); };
   const filtered = action !== "all" || actorId !== "all";

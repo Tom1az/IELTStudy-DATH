@@ -3,6 +3,7 @@
 // (one per related table, filtered with IN), instead of one query per course or lesson.
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
+import { loadCoreProgress } from "./progress.ts";
 import type { PublicUser } from "../utils/public-user.ts";
 import { isCourseOwner } from "./courses.ts";
 import type { CourseRow, LessonRow } from "./courses.ts";
@@ -182,42 +183,14 @@ export const buildEnrollments = async (enrollments: EnrollmentRow[], viewer: Pub
     coursesById.set(view.courseId, view);
   }
 
-  // Core lessons of these courses, and which of them this learner has completed
-  const coreLessons = await orm.Lessons.where((l) =>
-    and(l.courseId.in(courseIds), l.kind.eq("core")),
-  )
-    .select("lessonId", "courseId")
-    .all();
-  const completedLessonIds = new Set<number>();
-  if (coreLessons.length > 0) {
-    const completed = await orm.LessonProgress.where((p) =>
-      and(
-        p.userId.eq(viewer.userId),
-        p.status.eq("completed"),
-        p.lessonId.in(coreLessons.map((lesson) => lesson.lessonId)),
-      ),
-    )
-      .select("lessonId")
-      .all();
-    for (const row of completed) {
-      completedLessonIds.add(row.lessonId);
-    }
-  }
+  const progress = await loadCoreProgress(courseIds, [viewer.userId]);
 
   const result = [];
   for (const enrollment of enrollments) {
-    let totalCoreLessons = 0;
-    let completedLessons = 0;
-    for (const lesson of coreLessons) {
-      if (lesson.courseId !== enrollment.courseId) continue;
-      totalCoreLessons += 1;
-      if (completedLessonIds.has(lesson.lessonId)) completedLessons += 1;
-    }
-
-    // A course without core lessons counts as 0%, so the frontend never divides by zero
-    const progressPercent =
-      totalCoreLessons === 0 ? 0 : Math.round((completedLessons / totalCoreLessons) * 100);
-
+    const { completedLessons, totalCoreLessons, progressPercent } = progress.of(
+      viewer.userId,
+      enrollment.courseId,
+    );
     result.push({
       course: coursesById.get(enrollment.courseId)!,
       enrolledAt: enrollment.enrolledAt,

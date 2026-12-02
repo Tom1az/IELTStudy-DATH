@@ -7,7 +7,7 @@ import type { CourseLevel, CourseStatus } from "../services/courses.ts";
 import type { Json, QuestionType } from "../services/questions.ts";
 import type { UserRole } from "../utils/public-user.ts";
 
-type SkillCategory = "listening" | "reading" | "writing" | "speaking";
+import type { SkillCategory } from "../services/skills.ts";
 
 // Empties every table and restarts the id counters, so each test starts from a blank
 // database. When a table is added to schema.prisma, add it here too.
@@ -16,7 +16,9 @@ export const resetDb = async () => {
     TRUNCATE TABLE
       users, courses, lessons, lesson_skills, passages_media, skills,
       questions, question_skills, quizzes, quiz_questions, quiz_attempts, question_responses,
-      user_skill_mastery, enrollments, lesson_progress, recommendations
+      user_skill_mastery, enrollments, lesson_progress, recommendations,
+      password_reset_tokens, admin_audit_logs, attempt_feedback, notifications,
+      lesson_comments, content_reports
     RESTART IDENTITY CASCADE
   `
     .affectedCount()
@@ -87,10 +89,11 @@ export const createTestLesson = async (options: {
   kind?: "core" | "remedial";
   orderIndex?: number;
   skillIds?: number[];
+  title?: string;
 }) => {
   const lesson = await db.orm.public.Lessons.create({
     courseId: options.courseId,
-    title: varchar<255>("Test lesson"),
+    title: varchar<255>(options.title ?? "Test lesson"),
     content: "Lesson body",
     kind: options.kind ?? "core",
     orderIndex: options.orderIndex ?? 0,

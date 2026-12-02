@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui";
+import { NotificationBell } from "@/components/NotificationBell";
 import { cx } from "@/lib/format";
 import { Logo } from "./Logo";
 import { NotificationBell } from "@/components/NotificationBell";

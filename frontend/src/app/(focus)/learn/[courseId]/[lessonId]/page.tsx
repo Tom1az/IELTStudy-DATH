@@ -12,8 +12,8 @@ import { useAuth } from "@/lib/auth-context";
 import { SKILL_META, cx } from "@/lib/format";
 import { ErrorState, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
 import { SkillIcon } from "@/components/SkillIcon";
-import { LessonComments } from "@/components/comments/LessonComments";
-import { ReportButton } from "@/components/reports/ReportButton";
+import { LessonDiscussion } from "@/components/LessonDiscussion";
+import { ReportButton } from "@/components/ReportButton";
 
 function Sidebar({ view, onNavigate }: { view: LessonView; onNavigate?: () => void }) {
   const [openSkill, setOpenSkill] = useState<SkillCategory | null>(view.lesson.skill);
@@ -162,7 +162,7 @@ export default function LessonPage() {
               {skillSection && <>Lesson {lesson.order} of {skillSection.total} · </>}Level {course.level}
             </div>
             <h1 className="mt-2 text-[28px] font-extrabold leading-tight md:text-[34px]">{lesson.title}</h1>
-            {user && <div className="mt-2"><ReportButton targetType="lesson" targetId={lesson.id} targetLabel={`Lesson: ${lesson.title}`} /></div>}
+            {view.unlocked && <ReportButton className="mt-2" targetType="lesson" targetId={lesson.id} label="Report a problem with this lesson" />}
 
             {!view.unlocked ? (
               <div className="mt-8 rounded-2xl border border-line bg-white p-8 text-center">
@@ -196,7 +196,8 @@ export default function LessonPage() {
                   ) : (
                     <button className="btn-outline" onClick={complete} disabled={completing}>{completing && <Spinner className="h-4 w-4" />}Mark lesson complete</button>
                   ))}
-                  {practice && enrollment && <Link href={`/practice/${practice.id}`} className="btn-primary">Start quiz →</Link>}
+                  {/* A remedial lesson's quiz is open without enrolling; the backend checks access */}
+                  {practice && <Link href={`/practice/${practice.id}`} className="btn-primary">Start quiz →</Link>}
                 </div>
               </div>
             )}
@@ -206,7 +207,7 @@ export default function LessonPage() {
                 {view.nextId ? <Link className="flex items-center gap-1 text-ink-muted hover:text-ink" href={`/learn/${course.id}/${view.nextId}`}>Next lesson <ArrowRight className="h-4 w-4" /></Link> : <span />}
               </div>
             )}
-            {view.unlocked && <LessonComments lessonId={lesson.id} user={user} />}
+            {view.unlocked && <LessonDiscussion lessonId={lesson.id} />}
           </div>
         </div>
       </div>

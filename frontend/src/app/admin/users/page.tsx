@@ -10,15 +10,20 @@ import { useAuth } from "@/lib/auth-context";
 import { fmtDate } from "@/lib/format";
 import { Avatar, ConfirmDialog, EmptyState, ErrorState, PageHeader, PageLoader, Pagination, Select, StatusPill, useToast } from "@/components/ui";
 
+export default function UsersPage() {
+  return <Suspense><UsersInner /></Suspense>;
+}
+
 function UsersInner() {
-  const sp = useSearchParams();
-  const router = useRouter();
   const { user: me } = useAuth();
   const toast = useToast();
+  const router = useRouter();
+  const sp = useSearchParams();
+  // The filters live in the URL, so a reload or a shared link keeps them
   const [q, setQ] = useState(sp.get("q") ?? "");
-  const [role, setRole] = useState<Role | "all">((sp.get("role") as Role | "all") ?? "all");
-  const [status, setStatus] = useState<AccountStatus | "all">((sp.get("status") as AccountStatus | "all") ?? "all");
-  const [page, setPage] = useState(Number(sp.get("page") ?? 1) || 1);
+  const [role, setRole] = useState<Role | "all">((sp.get("role") as Role | null) ?? "all");
+  const [status, setStatus] = useState<AccountStatus | "all">((sp.get("status") as AccountStatus | null) ?? "all");
+  const [page, setPage] = useState(Math.max(1, Number(sp.get("page") ?? 1) || 1));
   const [confirm, setConfirm] = useState<{ user: User; kind: "suspend" | "activate" } | null>(null);
   const dq = useDebounced(q);
   useEffect(() => {

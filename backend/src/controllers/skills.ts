@@ -1,9 +1,8 @@
 import type { Request, Response } from "express";
 import { db } from "../prisma/db.ts";
+import type { SkillCategory } from "../services/skills.ts";
 
 const Skills = db.orm.public.Skills;
-
-type SkillCategory = "listening" | "reading" | "writing" | "speaking";
 
 // The read-only skill taxonomy, optionally filtered by category
 const listSkills = async (req: Request, res: Response) => {

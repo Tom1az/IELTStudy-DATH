@@ -7,7 +7,6 @@ import type { InstructorLearner } from "@/lib/api";
 import { useAsync, useDebounced } from "@/lib/hooks";
 import { cx, timeAgo } from "@/lib/format";
 import { Avatar, EmptyState, ErrorState, PageHeader, PageLoader, ProgressBar, Select, StatCard } from "@/components/ui";
-import { NotAvailable } from "@/components/NotAvailable";
 
 /**
  * Who is on this instructor's courses and how far they have got. Least progress first:
@@ -67,14 +66,7 @@ export default function LearnersPage() {
   }, [data, dq, courseId]);
 
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (loading && !data) return <PageLoader label="Loading learners…" />;
-  if (!data) {
-    return (
-      <NotAvailable eyebrow="Instructor studio" title="Learners">
-        The backend has no learner list for instructors yet. This page starts working as soon as <code>GET /instructor/learners</code> answers.
-      </NotAvailable>
-    );
-  }
+  if (loading || !data) return <PageLoader label="Loading learners…" />;
 
   const stalled = rows.filter((l) => l.overallPercent < STALLED_PERCENT).length;
   const averagePercent = rows.length ? Math.round(rows.reduce((sum, l) => sum + l.overallPercent, 0) / rows.length) : 0;

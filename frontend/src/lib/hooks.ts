@@ -33,30 +33,6 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading, reload: run, setData };
 }
 
-/** Wraps a mutation with pending + field-error state. */
-export function useMutation<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ApiError | Error | null>(null);
-  const fieldErrors = error instanceof ApiError ? error.fields ?? {} : {};
-  const run = useCallback(
-    async (...args: A): Promise<R | undefined> => {
-      setPending(true);
-      setError(null);
-      try {
-        return await fn(...args);
-      } catch (e) {
-        setError(e as Error);
-        return undefined;
-      } finally {
-        setPending(false);
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fn],
-  );
-  return { run, pending, error, fieldErrors, reset: () => setError(null) };
-}
-
 export function useDebounced<T>(value: T, ms = 250) {
   const [v, setV] = useState(value);
   useEffect(() => {

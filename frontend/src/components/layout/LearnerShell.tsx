@@ -41,7 +41,10 @@ export function LearnerShell({ children }: { children: ReactNode }) {
 
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col gap-9 overflow-y-auto border-r border-line bg-white p-6 lg:flex">
-        <Logo href="/my-learning" />
+        <div className="flex items-center justify-between gap-2">
+          <Logo href="/my-learning" />
+          <NotificationBell />
+        </div>
         <nav className="flex flex-col gap-2" aria-label="Main">
           <p className="text-[10px] font-bold uppercase tracking-eyebrow text-ink-muted">Your workspace</p>
           {NAV.map((n) => (
