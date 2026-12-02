@@ -67,9 +67,16 @@ const getAttempt = async (req: Request, res: Response) => {
 // Autosave: the answers on my open attempt
 const putDraftAnswers = async (req: Request, res: Response) => {
   const attempt = await findOwnAttempt(req.value!.params!.attemptId, req.user!);
-  const { responses }: { responses: Array<{ questionId: number; answer: Answer }> } = req.value!.body;
-  const savedAt = await saveDraftAnswers(attempt, responses);
-  return res.status(200).json({ savedAt, message: "Answers saved" });
+  const {
+    responses,
+    clientSeq,
+  }: { responses: Array<{ questionId: number; answer: Answer }>; clientSeq?: number } = req.value!.body;
+  const { savedAt, stale } = await saveDraftAnswers(attempt, responses, clientSeq);
+  return res.status(200).json({
+    savedAt,
+    stale,
+    message: stale ? "A newer save was already applied" : "Answers saved",
+  });
 };
 
 const getMyDraftAnswers = async (req: Request, res: Response) => {

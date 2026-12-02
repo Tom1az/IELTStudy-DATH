@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'6bb279f3a6e117a9aa3142cf1e1f9fcc7fa1959709b1cbca6e12713cdd418e65'>;
+  StorageHashBase<'2548419a316991fbbaba314e5abf94fd181495b31ff1fdc62b3673306581759b'>;
 export type ExecutionHash =
   ExecutionHashBase<'f66a20028e561bf574919eabc35b047d99b89d899a97b69c64b104eacd6c9f34'>;
 export type ProfileHash =
@@ -1515,6 +1515,12 @@ type ContractBase = Omit<
                   readonly name: 'admin_audit_logs_created_at_idx_225d8c0f';
                   readonly prefix: 'admin_audit_logs_created_at_idx';
                   readonly columns: readonly ['created_at'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'admin_audit_logs_target_type_target_id_idx_792315bb';
+                  readonly prefix: 'admin_audit_logs_target_type_target_id_idx';
+                  readonly columns: readonly ['target_type', 'target_id'];
                   readonly unique: false;
                 },
               ];

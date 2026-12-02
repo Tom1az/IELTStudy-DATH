@@ -6,21 +6,20 @@ import { allOf } from "../utils/where.ts";
 
 type Orm = typeof db.orm.public;
 
-export type AuditAction =
-  | "user.role_change"
-  | "user.deactivate"
-  | "user.activate"
-  | "course.approve"
-  | "course.reject"
-  | "course.archive"
-  | "report.resolve"
-  | "report.dismiss"
-  | "comment.remove";
+export const AUDIT_ACTIONS = [
+  "user.role_change",
+  "user.deactivate",
+  "user.activate",
+  "course.approve",
+  "course.reject",
+  "course.archive",
+  "report.resolve",
+  "report.dismiss",
+  "comment.remove",
+] as const;
 
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export type AuditTarget = "user" | "course" | "report" | "comment";
-
-// The newest entries the endpoint returns; older ones stay in the table
-export const AUDIT_LIST_LIMIT = 500;
 
 export const audit = async (
   orm: Orm,
@@ -43,24 +42,33 @@ export const audit = async (
   });
 };
 
-export const listAuditEntries = async (filters: { action?: string; actorId?: number }) => {
+export const listAuditEntries = async (
+  filters: { action?: AuditAction; actorId?: number },
+  paging: PageQuery,
+) => {
   const orm = db.orm.public;
   const rows = await orm.AdminAuditLogs.where((a) =>
     allOf(
       filters.action && a.action.eq(varchar<64>(filters.action)),
       filters.actorId !== undefined && a.actorId.eq(filters.actorId),
     ),
-  )
-    .orderBy([(a) => a.createdAt.desc(), (a) => a.auditId.desc()])
-    .limit(AUDIT_LIST_LIMIT)
-    .all();
+  );
+  const { limit, offset } = pageWindow(paging);
+  const [{ count }, rows] = await Promise.all([
+    filtered.aggregate((agg) => ({ count: agg.count() })),
+    filtered
+      .orderBy([(a) => a.createdAt.desc(), (a) => a.auditId.desc()])
+      .limit(limit)
+      .offset(offset)
+      .all(),
+  ]);
 
   const actorIds = [...new Set(rows.map((r) => r.actorId).filter((id): id is number => id !== null))];
   const actors =
     actorIds.length > 0 ? await orm.Users.where((u) => u.userId.in(actorIds)).all() : [];
   const actorById = new Map(actors.map((u) => [u.userId, u]));
 
-  return rows.map((row) => {
+  const entries = rows.map((row) => {
     const actor = row.actorId !== null ? actorById.get(row.actorId) : undefined;
     return {
       auditId: row.auditId,
@@ -73,4 +81,5 @@ export const listAuditEntries = async (filters: { action?: string; actorId?: num
       createdAt: row.createdAt,
     };
   });
+  return { entries, meta: pageMeta(count, paging) };
 };

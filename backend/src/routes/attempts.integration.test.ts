@@ -688,4 +688,66 @@ describe("autosave (PUT / GET /api/v1/attempts/:attemptId/answers)", () => {
     const late = await save(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "false" }]);
     expect(late.status).toBe(409);
   });
+
+  const saveSeq = (attemptId: number, userId: number, responses: object[], clientSeq: number) =>
+    request(app)
+      .put(`/api/v1/attempts/${attemptId}/answers`)
+      .set("Authorization", authHeader(userId))
+      .send({ responses, clientSeq });
+
+  it("ignores a save that arrives after a newer one (clientSeq)", async () => {
+    const { quiz, learner, tfng, choice } = await setUp();
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+
+    const newer = await saveSeq(attemptId, learner.userId, [
+      { questionId: tfng.questionId, answer: "false" },
+      { questionId: choice.questionId, answer: "B" },
+    ], 2);
+    expect(newer.status).toBe(200);
+    expect(newer.body.stale).toBe(false);
+
+    const older = await saveSeq(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "true" }], 1);
+    expect(older.status).toBe(200);
+    expect(older.body.stale).toBe(true);
+    expect(older.body.savedAt).toBe(newer.body.savedAt);
+
+    const after = await load(attemptId, learner.userId);
+    expect(after.body.responses.map((r: { questionId: number; answer: unknown }) => [r.questionId, r.answer])).toEqual([
+      [tfng.questionId, "false"],
+      [choice.questionId, "B"],
+    ]);
+    expect(after.body.savedAt).toBe(newer.body.savedAt);
+
+    // The same or a higher clientSeq is applied; so is a save without one (older clients)
+    expect((await saveSeq(attemptId, learner.userId, [], 2)).body.stale).toBe(false);
+    expect((await save(attemptId, learner.userId, [])).body.stale).toBe(false);
+    expect((await saveSeq(attemptId, learner.userId, [], 1)).body.stale).toBe(true);
+    expect((await saveSeq(attemptId, learner.userId, [], -1)).status).toBe(400);
+  });
+
+  it("applies parallel saves one at a time and keeps the newest", async () => {
+    const { quiz, learner, tfng, choice, matching } = await setUp();
+    const attemptId = await startAttempt(quiz.quizId, learner.userId);
+    const answers = [
+      { questionId: tfng.questionId, answer: "true" },
+      { questionId: choice.questionId, answer: "A" },
+      { questionId: matching.questionId, answer: { B: "ii", C: "i" } },
+    ];
+
+    // Save n holds the first n answers; they all race
+    const results = await Promise.all(
+      [1, 2, 3].map((n) => saveSeq(attemptId, learner.userId, answers.slice(0, n), n)),
+    );
+    for (const res of results) expect(res.status).toBe(200);
+
+    // Whatever order they ran in, the newest save (3) is the one kept
+    const after = await load(attemptId, learner.userId);
+    expect(after.body.responses.map((r: { questionId: number }) => r.questionId)).toEqual(
+      answers.map((a) => a.questionId).sort((a, b) => a - b),
+    );
+    const kept = results.find((res) => !res.body.stale && res.body.savedAt === after.body.savedAt);
+    expect(kept).toBeDefined();
+    // Every save that was ignored came in after save 3 had been applied
+    expect(results[2]!.body.stale).toBe(false);
+  });
 });

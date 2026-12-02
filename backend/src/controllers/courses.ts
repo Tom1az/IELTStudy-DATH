@@ -15,6 +15,7 @@ import { isUniqueViolation } from "../utils/db-errors.ts";
 import { varchar } from "../utils/db-types.ts";
 import { httpError } from "../utils/http-error.ts";
 import { likePattern, pageMeta, pageWindow } from "../utils/pagination.ts";
+import { closeOpenAttemptsOfCourse } from "../services/attempts.ts";
 import { audit } from "../services/audit.ts";
 import { notify, notifyMany } from "../services/notifications.ts";
 import type { PageQuery } from "../utils/pagination.ts";
@@ -57,7 +58,11 @@ const listCatalog = async (req: Request, res: Response) => {
   const { limit, offset } = pageWindow(paging);
   const [total, rows] = await Promise.all([
     countCourses(filtered),
-    filtered.orderBy((c) => c.courseId.asc()).limit(limit).offset(offset).all(),
+    filtered
+      .orderBy((c) => c.courseId.asc())
+      .limit(limit)
+      .offset(offset)
+      .all(),
   ]);
 
   return res.status(200).json({
@@ -336,12 +341,16 @@ const archiveCourse = async (req: Request, res: Response) => {
 
   const user = req.user!;
   const updated = await db.transaction(async (tx) => {
-    const row = await tx.orm.public.Courses.where({ courseId: course.courseId }).update({
-      status: "archived",
-    });
+    const orm = tx.orm.public;
+    // One statement: only the request that really flips the status gets count = 1, so two
+    // parallel archives write one audit entry. See changeCourseStatus in services/courses.ts.
+    const count = await orm.Courses.where((c) =>
+      and(c.courseId.eq(course.courseId), c.status.neq("archived")),
+    ).updateAndCount({ status: "archived" });
+    const row = await orm.Courses.first({ courseId: course.courseId });
     // Only an admin's archive is an admin action; an owner retiring their own course isn't
-    if (row && user.role === "admin" && course.status !== "archived") {
-      await audit(tx.orm.public, user.userId, {
+    if (row && count === 1 && user.role === "admin") {
+      await audit(orm, user.userId, {
         action: "course.archive",
         targetType: "course",
         targetId: row.courseId,
@@ -394,14 +403,16 @@ const leaveCourse = async (req: Request, res: Response) => {
   const userId = req.user!.userId;
   const courseId: number = req.value!.params!.courseId;
 
-  const enrollment = await Enrollments.first({ userId, courseId });
-  if (!enrollment) {
-    throw httpError(404, "You are not enrolled in this course");
-  }
+  // One DELETE that counts its rows, then the open attempts are closed in the same transaction
+  await db.transaction(async (tx) => {
+    const removed = await tx.orm.public.Enrollments.where({ userId, courseId }).deleteAndCount();
+    if (removed === 0) {
+      throw httpError(404, "You are not enrolled in this course");
+    }
+    await closeOpenAttemptsOfCourse(tx, userId, courseId);
+  });
 
-  await Enrollments.where({ userId, courseId }).delete();
-
-  return res.status(200).json({ message: "Left the course" });
+  return res.status(204).send();
 };
 
 export default {

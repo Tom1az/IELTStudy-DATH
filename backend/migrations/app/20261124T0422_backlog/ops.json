@@ -561,6 +561,45 @@
     ]
   },
   {
+    "id": "index.admin_audit_logs.admin_audit_logs_target_type_target_id_idx_792315bb",
+    "label": "Create index \"admin_audit_logs_target_type_target_id_idx_792315bb\" on \"admin_audit_logs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "admin_audit_logs_target_type_target_id_idx_792315bb",
+        "table": "admin_audit_logs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"admin_audit_logs_target_type_target_id_idx_792315bb\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"admin_audit_logs_target_type_target_id_idx_792315bb\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"admin_audit_logs_target_type_target_id_idx_792315bb\"",
+        "sql": "CREATE INDEX \"admin_audit_logs_target_type_target_id_idx_792315bb\" ON \"public\".\"admin_audit_logs\" (\"target_type\", \"target_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"admin_audit_logs_target_type_target_id_idx_792315bb\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"admin_audit_logs_target_type_target_id_idx_792315bb\""
+        ]
+      }
+    ]
+  },
+  {
     "id": "index.attempt_feedback.attempt_feedback_instructor_id_idx_50db9bd8",
     "label": "Create index \"attempt_feedback_instructor_id_idx_50db9bd8\" on \"attempt_feedback\"",
     "operationClass": "additive",

@@ -330,29 +330,36 @@ paths:
       operationId: listAuditLog
       summary: The admin audit log
       description: |
-        Roles: admin. Who did what, newest first, at most the 500 newest matching entries.
+        Roles: admin. Who did what, newest first, one page at a time.
         Recorded actions: `user.role_change`, `user.deactivate`, `user.activate`, `course.approve`, `course.reject`, `course.archive`,
         `report.resolve`, `report.dismiss`, `comment.remove`. Each entry is written in the same transaction as the change it records.
       parameters:
         - name: action
           in: query
-          schema: { type: string, maxLength: 64 }
+          description: Only one of the recorded actions; any other value is a 400.
+          schema:
+            type: string
+            enum: [user.role_change, user.deactivate, user.activate, course.approve, course.reject, course.archive, report.resolve, report.dismiss, comment.remove]
         - name: actorId
           in: query
           schema: { type: integer, minimum: 1 }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
       responses:
         "200":
-          description: Audit entries matching the filters
+          description: One page of audit entries matching the filters
           content:
             application/json:
               schema:
-                type: object
-                required: [entries, message]
-                properties:
-                  entries:
-                    type: array
-                    items: { $ref: "#/components/schemas/AuditEntry" }
-                  message: { type: string }
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [entries, message]
+                    properties:
+                      entries:
+                        type: array
+                        items: { $ref: "#/components/schemas/AuditEntry" }
+                      message: { type: string }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -626,7 +633,9 @@ paths:
       description: |
         Roles: instructor who owns the quiz's course (403 otherwise). Creates the feedback or replaces it.
         `totalScore` overrides the automatic score (at most `maxScore`, 400 above); null keeps the automatic one.
-        The learner gets a notification.
+        Two saves at the same moment both succeed and leave one feedback row. The learner gets a
+        notification when the feedback is first written or its comment or score changes; saving the
+        same feedback again sends none.
       requestBody:
         required: true
         content:
@@ -861,17 +870,10 @@ paths:
       tags: [Courses]
       operationId: leaveCourse
       summary: Leave a course
-      description: "Roles: learner. Deletes the enrolment only; lesson progress and attempts are kept. 404 if the learner is not enrolled."
+      description: "Roles: learner. Deletes the enrolment and closes the learner's open attempts on the course's quizzes (graded by their saved answers); lesson progress is kept. 404 if the learner is not enrolled."
       responses:
-        "200":
-          description: Left the course
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [message]
-                properties:
-                  message: { type: string }
+        "204":
+          description: Left the course (no body)
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1653,6 +1655,9 @@ paths:
         Answers are checked like a submit (question in the quiz, answer shape; 400 otherwise) but not graded.
         409 if the attempt is already submitted, or if its time is up (the attempt is then closed with the answers saved before the deadline).
         `remainingSeconds` from the client is accepted and ignored: the server's clock decides.
+        Saves on one attempt are applied one at a time. `clientSeq` (optional) orders them: the client sends a number that grows with
+        every save, and a save whose `clientSeq` is lower than the last one applied arrived late, so it is ignored and the response
+        has `stale: true` and the `savedAt` of the save that is kept. A save without `clientSeq` is always applied.
       requestBody:
         required: true
         content:
@@ -1660,14 +1665,15 @@ paths:
             schema: { $ref: "#/components/schemas/DraftAnswersInput" }
       responses:
         "200":
-          description: Saved
+          description: Saved, or ignored because a newer save was already applied (`stale`)
           content:
             application/json:
               schema:
                 type: object
-                required: [savedAt, message]
+                required: [savedAt, stale, message]
                 properties:
-                  savedAt: { type: string, format: date-time }
+                  savedAt: { type: string, format: date-time, description: When the answers now kept were saved. }
+                  stale: { type: boolean, description: True if this save was older than one already applied and was ignored. }
                   message: { type: string }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -2871,7 +2877,7 @@ components:
     # ----- Attempts -----
     Attempt:
       type: object
-      required: [attemptId, quizId, status, startedAt, completedAt, totalScore, maxScore]
+      required: [attemptId, quizId, status, startedAt, completedAt, totalScore, finalScore, maxScore]
       properties:
         attemptId: { type: integer }
         quizId: { type: integer }
@@ -2881,7 +2887,12 @@ components:
         startedAt: { type: string, format: date-time }
         completedAt: { type: [string, "null"], format: date-time }
         totalScore:
-          { type: [integer, "null"], description: "Number of correct answers, once completed." }
+          { type: [integer, "null"], description: "The automatic score: number of correct answers, once completed." }
+        finalScore:
+          type: [integer, "null"]
+          description: |
+            The score to show: the instructor's override (Feedback.totalScore) if there is one, otherwise
+            `totalScore`. Null until completed.
         maxScore: { type: integer, description: Number of questions. }
       example:
         attemptId: 7
@@ -2890,6 +2901,7 @@ components:
         startedAt: "2026-10-24T08:00:00.000Z"
         completedAt: "2026-10-24T08:38:12.000Z"
         totalScore: 21
+        finalScore: 21
         maxScore: 30
     AttemptSummary:
       allOf:
@@ -3008,6 +3020,7 @@ components:
           startedAt: "2026-10-24T08:00:00.000Z"
           completedAt: "2026-10-24T08:38:12.000Z"
           totalScore: 21
+          finalScore: 21
           maxScore: 30
         quiz:
           {
@@ -3236,7 +3249,7 @@ components:
           required: [averageScorePercent, scoredAttempts, averageMastery, masteredPercent, byCategory, bySkill]
           properties:
             averageScorePercent:
-              { type: [number, "null"], description: "Share of correct answers over all completed attempts (diagnostic included). Null with none." }
+              { type: [number, "null"], description: "Share of points over all completed attempts (diagnostic included), using each attempt's finalScore (the instructor's override when set). Null with none." }
             scoredAttempts: { type: integer }
             averageMastery: { type: [number, "null"], minimum: 0, maximum: 1 }
             masteredPercent:
@@ -3444,6 +3457,10 @@ components:
               questionId: { type: integer, minimum: 1 }
               answer: { $ref: "#/components/schemas/Answer" }
         remainingSeconds: { type: [number, "null"], description: Ignored; kept for client compatibility. }
+        clientSeq:
+          type: integer
+          minimum: 0
+          description: Grows with every save from the client. A save with a lower value than the last one applied is ignored.
     DraftAnswers:
       type: object
       required: [responses, remainingSeconds, savedAt, message]

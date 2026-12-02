@@ -1,8 +1,8 @@
 #!/usr/bin/env -S node
+import type { Contract as End } from '../../snapshots/2548419a316991fbbaba314e5abf94fd181495b31ff1fdc62b3673306581759b/contract';
+import endContract from '../../snapshots/2548419a316991fbbaba314e5abf94fd181495b31ff1fdc62b3673306581759b/contract.json' with { type: 'json' };
 import type { Contract as Start } from '../../snapshots/4557b4ac18820c6c20ff4814c45b59bc5cf1d731857137911f00db5b4c4c83b1/contract';
 import startContract from '../../snapshots/4557b4ac18820c6c20ff4814c45b59bc5cf1d731857137911f00db5b4c4c83b1/contract.json' with { type: 'json' };
-import type { Contract as End } from '../../snapshots/6bb279f3a6e117a9aa3142cf1e1f9fcc7fa1959709b1cbca6e12713cdd418e65/contract';
-import endContract from '../../snapshots/6bb279f3a6e117a9aa3142cf1e1f9fcc7fa1959709b1cbca6e12713cdd418e65/contract.json' with { type: 'json' };
 import {
   Migration,
   MigrationCLI,
@@ -224,6 +224,12 @@ export default class M extends Migration<Start, End> {
         table: 'admin_audit_logs',
         index: 'admin_audit_logs_created_at_idx_225d8c0f',
         columns: ['created_at'],
+      }),
+      this.createIndex({
+        schema: 'public',
+        table: 'admin_audit_logs',
+        index: 'admin_audit_logs_target_type_target_id_idx_792315bb',
+        columns: ['target_type', 'target_id'],
       }),
       this.createIndex({
         schema: 'public',
