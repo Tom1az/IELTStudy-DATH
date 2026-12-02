@@ -11,6 +11,7 @@ import { audit } from "./audit.ts";
 import { removeComment } from "./comments.ts";
 import { canSeeCourse, findVisibleLesson } from "./courses.ts";
 import { notify } from "./notifications.ts";
+import { allOf } from "../utils/where.ts";
 
 const orm = db.orm.public;
 
@@ -147,9 +148,9 @@ export const listReports = async (
   filters: { status?: ReportStatus; targetType?: ReportTargetType } & PageQuery,
 ) => {
   const filtered = orm.ContentReports.where((r) =>
-    and(
-      filters.status ? r.status.eq(filters.status) : r.reportId.isNotNull(),
-      filters.targetType ? r.targetType.eq(filters.targetType) : r.reportId.isNotNull(),
+    allOf(
+      filters.status && r.status.eq(filters.status),
+      filters.targetType && r.targetType.eq(filters.targetType),
     ),
   );
   // The open queue is worked oldest first; handled reports read newest first

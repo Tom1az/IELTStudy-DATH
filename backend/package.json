@@ -51,7 +51,6 @@
     "prettier": "3.9.10",
     "prisma": "8.0.0-rc.22",
     "supertest": "^7.1.4",
-    "temporal-polyfill": "1.0.6",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.46.0",
     "vitest": "^5.0.5"

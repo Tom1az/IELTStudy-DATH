@@ -18,6 +18,9 @@ info:
     Questions learners have answered and quizzes they have attempted can't be edited or deleted at all, so past grades
     and the response logs that BKT learns from stay consistent. Both rules return 409.
 
+    **Health.** `GET /health` (outside `/api/v1`, no token) answers `{ status, database, uptimeSeconds, version }`,
+    503 when the database is unreachable. Hosts use it as their health check.
+
     **Responses.** Success: `{ <resource>, message }`. Errors: `{ error: { message, details? } }`.
     - 400: invalid input
     - 401: no token, or a bad or expired token
@@ -357,6 +360,52 @@ paths:
                         type: array
                         items: { $ref: "#/components/schemas/AuditEntry" }
                       message: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/evaluation:
+    get:
+      tags: [Admin]
+      operationId: getRecommenderEvaluation
+      summary: Evidence for the recommender (the advanced component)
+      description: |
+        Roles: admin. `simulation`: the BKT recommender (hybrid) against a sequential curriculum and a popularity baseline on
+        simulated learners (the same run as `npm run eval`), with the proposal's targets (learning gain ≥ 15 % and time 20 % shorter
+        than sequential). Deterministic for a seed. `live`: from the recommendations log, how many were served and opened, and the
+        MRR of the first opened item per batch.
+      parameters:
+        - name: seed
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 42 }
+        - name: learners
+          in: query
+          schema: { type: integer, minimum: 20, maximum: 500, default: 200 }
+      responses:
+        "200":
+          description: Evaluation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evaluation, message]
+                properties:
+                  evaluation:
+                    type: object
+                    required: [simulation, live]
+                    properties:
+                      simulation:
+                        type: object
+                        description: "`strategies` has hybrid, sequential and popularity, each with normalizedGain, precisionAt3, mrr, censoredTimeMinutes and reachedMasteryRate (percent)."
+                      live:
+                        type: object
+                        properties:
+                          recommendationsServed: { type: integer }
+                          batches: { type: integer }
+                          clicked: { type: integer }
+                          clickThroughRatePercent: { type: [number, "null"] }
+                          mrr: { type: [number, "null"] }
+                  message: { type: string }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1739,6 +1788,36 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /me/mastery/history:
+    get:
+      tags: [Dashboard]
+      operationId: getMyMasteryHistory
+      summary: My mastery over time (progress chart)
+      description: |
+        Roles: learner. One point per skill per finished attempt, oldest first, rebuilt from `quiz_attempts.mastery_changes`.
+        `skillId` keeps one skill. Empty until I have submitted an attempt with answers.
+      parameters:
+        - name: skillId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: My mastery history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [history, message]
+                properties:
+                  history:
+                    type: array
+                    items: { $ref: "#/components/schemas/MasteryPoint" }
+                  message: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /recommendations:
     get:
       tags: [Dashboard]
@@ -2992,6 +3071,15 @@ components:
             clickedAt: null
 
     # ----- Dashboard -----
+    MasteryPoint:
+      type: object
+      required: [attemptId, skillId, before, after, completedAt]
+      properties:
+        attemptId: { type: integer }
+        skillId: { type: integer }
+        before: { type: [number, "null"], minimum: 0, maximum: 1, description: Null the first time this skill is measured. }
+        after: { type: number, minimum: 0, maximum: 1 }
+        completedAt: { type: string, format: date-time }
     Mastery:
       type: object
       required: [skillId, skillCode, name, category, masteryProb, observations, updatedAt]
@@ -3448,7 +3536,8 @@ components:
           type: string
           description: |
             `course.approved`, `course.rejected` (to the instructor), `course.new_lessons` (to enrolled learners),
-            `attempt.feedback` (to the learner), `comment.reply` (to the parent comment's author), `report.handled` (to the reporter).
+            `attempt.feedback` and `attempt.time_up` (to the learner: an attempt the time limit closed and graded),
+            `comment.reply` (to the parent comment's author), `report.handled` (to the reporter).
         title: { type: string }
         body: { type: [string, "null"] }
         link: { type: [string, "null"], description: A frontend path to open, e.g. `/practice/result/7`. }

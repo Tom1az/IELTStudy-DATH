@@ -14,6 +14,7 @@ export type NotificationType =
   | "course.rejected"
   | "course.new_lessons"
   | "attempt.feedback"
+  | "attempt.time_up"
   | "comment.reply"
   | "report.handled";
 

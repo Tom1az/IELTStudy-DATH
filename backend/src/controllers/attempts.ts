@@ -1,5 +1,4 @@
 import type { Request, Response } from "express";
-import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { buildAttemptResult, buildAttemptSummaries, toAttempt } from "../services/attempt-views.ts";
 import {
@@ -16,12 +15,16 @@ import { buildQuiz } from "../services/quiz-views.ts";
 import { httpError } from "../utils/http-error.ts";
 import { pageMeta, pageWindow } from "../utils/pagination.ts";
 import type { PageQuery } from "../utils/pagination.ts";
+import { allOf } from "../utils/where.ts";
 
 const orm = db.orm.public;
 
 // Starts a quiz, or resumes my unfinished attempt. The questions come without answers.
 const startAttempt = async (req: Request, res: Response) => {
-  const { attempt, quiz, created } = await startOrResumeAttempt(req.value!.params!.quizId, req.user!);
+  const { attempt, quiz, created } = await startOrResumeAttempt(
+    req.value!.params!.quizId,
+    req.user!,
+  );
 
   return res.status(created ? 201 : 200).json({
     attempt: toAttempt(attempt),
@@ -40,6 +43,7 @@ const submitMyAttempt = async (req: Request, res: Response) => {
     throw httpError(409, "Time is up: this attempt was closed");
   }
 
+  // The BKT mastery update already ran inside this transaction (services/attempts.ts)
   const closed = await submitAttempt(attempt, responses);
   return res.status(200).json({
     result: await buildAttemptResult(closed),
@@ -91,14 +95,11 @@ const listMyAttempts = async (req: Request, res: Response) => {
 
   // Only the filters that were given go into the WHERE clause
   const query = orm.QuizAttempts.where((a) =>
-    and(
+    allOf(
       a.userId.eq(userId),
-      quizId !== undefined ? a.quizId.eq(quizId) : a.attemptId.isNotNull(),
-      status === "completed"
-        ? a.completedAt.isNotNull()
-        : status === "in_progress"
-          ? a.completedAt.isNull()
-          : a.attemptId.isNotNull(),
+      quizId !== undefined && a.quizId.eq(quizId),
+      status === "completed" && a.completedAt.isNotNull(),
+      status === "in_progress" && a.completedAt.isNull(),
     ),
   );
   const { limit, offset } = pageWindow(paging);

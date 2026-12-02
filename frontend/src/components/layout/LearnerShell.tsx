@@ -85,6 +85,7 @@ export function LearnerShell({ children }: { children: ReactNode }) {
                 <span className="block text-[11px] text-ink-muted">Learner</span>
               </span>
             </Link>
+            <NotificationBell />
             <button onClick={doLogout} className="rounded-lg p-2 text-ink-muted transition-colors duration-150 hover:bg-brand-tint hover:text-ink" aria-label="Log out" title="Log out">
               <LogOut className="h-4 w-4" />
             </button>

@@ -33,12 +33,19 @@ describe("security middleware", () => {
         const res = await request(app)
           .post("/api/v1/auth/login")
           .set("X-Forwarded-For", "203.0.113.7")
-          .send({ email: "nobody@test.dev" });
+          .send({ email: "nobody@test.dev", password: "" });
         statuses.push(res.status);
       }
       // Invalid bodies still count: the limiter runs before validation
       expect(statuses.slice(0, 10).every((s) => s === 400)).toBe(true);
       expect(statuses[10]).toBe(429);
+
+      // Another account from the same address has its own count
+      const other = await request(app)
+        .post("/api/v1/auth/login")
+        .set("X-Forwarded-For", "203.0.113.7")
+        .send({ email: "someone-else@test.dev", password: "" });
+      expect(other.status).toBe(400);
     });
   });
 });

@@ -4,6 +4,9 @@ import { httpError } from "../utils/http-error.ts";
 // A skill tag as clients send it, on lessons and on questions (the Q-matrix)
 export type SkillWeight = { skillId: number; weight: number };
 
+// The same values as the SkillCategory enum in schema.prisma
+export type SkillCategory = "listening" | "reading" | "writing" | "speaking";
+
 // Every skill id must exist; an unknown one is an input error (400), not a missing resource
 export const assertSkillsExist = async (skills: SkillWeight[]) => {
   const skillIds = skills.map((skill) => skill.skillId);

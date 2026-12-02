@@ -1,5 +1,7 @@
-import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
+import { MASTERY_THRESHOLD } from "./bkt-params.ts";
+import { loadCoreProgress } from "./progress.ts";
+import type { SkillCategory } from "./skills.ts";
 import type { CourseStatus } from "./courses.ts";
 import type { UserRole } from "../utils/public-user.ts";
 
@@ -41,8 +43,6 @@ type CompletionStats = {
   }>;
 };
 
-type SkillCategory = "listening" | "reading" | "writing" | "speaking";
-
 type LearningStats = {
   averageScorePercent: number | null;
   scoredAttempts: number;
@@ -59,7 +59,6 @@ type LearningStats = {
   }>;
 };
 
-const MASTERY_THRESHOLD = 0.65;
 const round1 = (value: number) => Math.round(value * 10) / 10;
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const percentOf = (part: number, whole: number) => (whole === 0 ? null : round1((part / whole) * 100));
@@ -144,41 +143,21 @@ const getCompletionStats = async (): Promise<CompletionStats> => {
   }
   const courseIds = courses.map((c) => c.courseId);
 
-  const [coreLessons, enrollments] = await Promise.all([
-    orm.Lessons.where((l) => and(l.courseId.in(courseIds), l.kind.eq("core")))
-      .select("lessonId", "courseId")
-      .all(),
+  const [progress, enrollments] = await Promise.all([
+    loadCoreProgress(courseIds),
     orm.Enrollments.where((e) => e.courseId.in(courseIds)).select("userId", "courseId").all(),
   ]);
-  const completedRows =
-    coreLessons.length > 0
-      ? await orm.LessonProgress.where((p) =>
-          and(p.status.eq("completed"), p.lessonId.in(coreLessons.map((l) => l.lessonId))),
-        )
-          .select("userId", "lessonId")
-          .all()
-      : [];
-
-  const courseOfLesson = new Map(coreLessons.map((l) => [l.lessonId, l.courseId]));
-  const coreCount = new Map<number, number>();
-  for (const lesson of coreLessons) coreCount.set(lesson.courseId, (coreCount.get(lesson.courseId) ?? 0) + 1);
-  // Completed core lessons per (learner, course)
-  const done = new Map<string, number>();
-  for (const row of completedRows) {
-    const key = `${row.userId}:${courseOfLesson.get(row.lessonId)}`;
-    done.set(key, (done.get(key) ?? 0) + 1);
-  }
 
   let progressSum = 0;
   let progressCount = 0;
   let completedTotal = 0;
   const perCourse = courses.map((course) => {
-    const total = coreCount.get(course.courseId) ?? 0;
+    const total = progress.totalCoreLessons(course.courseId);
     const enrolled = enrollments.filter((e) => e.courseId === course.courseId);
     let sum = 0;
     let completed = 0;
     for (const e of enrolled) {
-      const ratio = total === 0 ? 0 : Math.min(1, (done.get(`${e.userId}:${course.courseId}`) ?? 0) / total);
+      const ratio = total === 0 ? 0 : Math.min(1, progress.completedLessons(e.userId, course.courseId) / total);
       sum += ratio;
       if (total > 0 && ratio === 1) completed += 1;
     }

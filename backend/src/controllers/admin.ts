@@ -1,13 +1,15 @@
 import type { Request, Response } from "express";
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import { or } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
-import { audit, listAuditEntries, type AuditAction } from "../services/audit.ts";
+import { audit, listAuditEntries } from "../services/audit.ts";
+import { getEvaluation } from "../services/evaluation.ts";
 import { getUsageStats } from "../services/stats.ts";
 import { httpError } from "../utils/http-error.ts";
 import { toPublicUser } from "../utils/public-user.ts";
 import type { UserRole } from "../utils/public-user.ts";
 import { likePattern, pageMeta, pageWindow } from "../utils/pagination.ts";
 import type { PageQuery } from "../utils/pagination.ts";
+import { allOf } from "../utils/where.ts";
 
 const Users = db.orm.public.Users;
 
@@ -24,10 +26,10 @@ const listUsers = async (req: Request, res: Response) => {
   // Only the filters that were given go into the WHERE clause
   const pattern = likePattern(q);
   const filtered = Users.where((u) =>
-    and(
-      role !== undefined ? u.role.eq(role) : u.userId.isNotNull(),
-      isActive !== undefined ? u.isActive.eq(isActive) : u.userId.isNotNull(),
-      pattern ? or(u.email.ilike(pattern), u.fullName.ilike(pattern)) : u.userId.isNotNull(),
+    allOf(
+      role !== undefined && u.role.eq(role),
+      isActive !== undefined && u.isActive.eq(isActive),
+      pattern && or(u.email.ilike(pattern), u.fullName.ilike(pattern)),
     ),
   );
 
@@ -128,7 +130,17 @@ const listAudit = async (req: Request, res: Response) => {
   });
 };
 
+// GET /admin/evaluation: the recommender's simulated comparison and its live click data
+const getRecommenderEvaluation = async (req: Request, res: Response) => {
+  const { seed, learners }: { seed: number; learners: number } = req.value!.query;
+  return res.status(200).json({
+    evaluation: await getEvaluation(seed, learners),
+    message: "Recommender evaluation",
+  });
+};
+
 export default {
+  getRecommenderEvaluation,
   listAudit,
   listUsers,
   updateUserAccess,

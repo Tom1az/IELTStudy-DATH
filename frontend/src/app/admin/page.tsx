@@ -11,13 +11,23 @@ const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v)}%`);
 
 const STATUS_LABEL = { draft: "Draft", pending_review: "Waiting for review", approved: "Approved", rejected: "Rejected", archived: "Archived" };
 
-/** The usage statistics `GET /admin/stats` counts. */
+/** The usage statistics `GET /admin/stats` counts. Completion and learning figures are mock data for now. */
 export default function AdminHome() {
   const { data, error, loading, reload } = useAsync(() => adminApi.stats(), []);
   if (loading && !data) return <PageLoader />;
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
   const s = data;
   const pending = s.courses.byStatus.pending_review;
+
+  const courseRows = MOCK_STATS_EXTRAS.completion.courses.map((c) => ({
+    ...c,
+    pct: c.enrolled ? Math.round((c.completed / c.enrolled) * 100) : 0,
+  }));
+  const averageCompletion = courseRows.length
+    ? Math.round(courseRows.reduce((sum, c) => sum + c.pct, 0) / courseRows.length)
+    : 0;
+  const { averageScorePct, masteryBySkill } = MOCK_STATS_EXTRAS.learning;
+
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader eyebrow="Admin" title="Platform overview">Users, courses, enrolments, course completion and learning results across the platform.</PageHeader>

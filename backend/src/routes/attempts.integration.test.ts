@@ -604,6 +604,10 @@ describe("quiz time limit", () => {
     expect(rows.map((r) => r.questionId)).toEqual([tfng.questionId]);
     // The answers are evidence, so BKT ran in the same transaction
     expect(res.body.result.masteryChanges).toHaveLength(1);
+    // And the learner is told the time ran out
+    const notes = await db.orm.public.Notifications.where({ userId: learner.userId }).all();
+    expect(notes.map((n) => n.type)).toEqual(["attempt.time_up"]);
+    expect(notes[0]!.body).toBe("Your saved answers were graded: 1 of 3 correct.");
   });
 
   it("never auto-closes the diagnostic, so it can still be completed", async () => {

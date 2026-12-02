@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { practiceApi } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { RequireRole } from "@/lib/auth-context";
@@ -77,5 +77,11 @@ function HistoryInner() {
 }
 
 export default function HistoryPage() {
-  return <RequireRole roles={["learner"]}><Suspense><HistoryInner /></Suspense></RequireRole>;
+  return (
+    <RequireRole roles={["learner"]}>
+      <Suspense>
+        <HistoryInner />
+      </Suspense>
+    </RequireRole>
+  );
 }

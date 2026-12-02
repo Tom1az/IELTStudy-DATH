@@ -7,6 +7,8 @@ import { db } from "../prisma/db.ts";
 import { isUniqueViolation } from "../utils/db-errors.ts";
 import { httpError } from "../utils/http-error.ts";
 import { notify } from "./notifications.ts";
+import { loadCoreProgress } from "./progress.ts";
+import { allOf } from "../utils/where.ts";
 
 const orm = db.orm.public;
 
@@ -67,10 +69,10 @@ export const listSubmissions = async (instructorId: number, filters: SubmissionF
   if (quizById.size === 0) return [];
 
   const attempts = await orm.QuizAttempts.where((a) =>
-    and(
+    allOf(
       a.quizId.in([...quizById.keys()]),
       a.completedAt.isNotNull(),
-      filters.attemptId !== undefined ? a.attemptId.eq(filters.attemptId) : a.attemptId.isNotNull(),
+      filters.attemptId !== undefined && a.attemptId.eq(filters.attemptId),
     ),
   )
     .orderBy([(a) => a.completedAt.desc(), (a) => a.attemptId.desc()])
@@ -199,10 +201,11 @@ export const listMyLearners = async (instructorId: number) => {
   if (enrollments.length === 0) return [];
   const learnerIds = [...new Set(enrollments.map((e) => e.userId))];
 
-  const coreLessons = lessons.filter((l) => l.kind === "core");
   const quizIds = quizzes.map((q) => q.quizId);
-  const [users, progress, attempts] = await Promise.all([
+  const [users, coreProgress, progress, attempts] = await Promise.all([
     orm.Users.where((u) => u.userId.in(learnerIds)).all(),
+    loadCoreProgress(courseIds, learnerIds),
+    // Every lesson progress row, for "last active"
     lessons.length > 0
       ? orm.LessonProgress.where((p) =>
           and(p.userId.in(learnerIds), p.lessonId.in(lessons.map((l) => l.lessonId))),
@@ -216,25 +219,16 @@ export const listMyLearners = async (instructorId: number) => {
   ]);
 
   const courseById = new Map(courses.map((c) => [c.courseId, c]));
-  const completed = new Set(
-    progress.filter((p) => p.status === "completed").map((p) => `${p.userId}:${p.lessonId}`),
-  );
 
   return users
     .map((user) => {
       const myCourses = enrollments
         .filter((e) => e.userId === user.userId)
-        .map((e) => {
-          const core = coreLessons.filter((l) => l.courseId === e.courseId);
-          const done = core.filter((l) => completed.has(`${user.userId}:${l.lessonId}`)).length;
-          return {
-            courseId: e.courseId,
-            title: courseById.get(e.courseId)!.title,
-            completedLessons: done,
-            totalCoreLessons: core.length,
-            progressPercent: core.length === 0 ? 0 : Math.round((done / core.length) * 100),
-          };
-        });
+        .map((e) => ({
+          courseId: e.courseId,
+          title: courseById.get(e.courseId)!.title,
+          ...coreProgress.of(user.userId, e.courseId),
+        }));
 
       // The latest thing they did in my courses: a submitted attempt or a lesson progress change
       const times = [

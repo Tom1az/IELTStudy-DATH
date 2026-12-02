@@ -19,6 +19,7 @@ import { closeOpenAttemptsOfCourse } from "../services/attempts.ts";
 import { audit } from "../services/audit.ts";
 import { notify, notifyMany } from "../services/notifications.ts";
 import type { PageQuery } from "../utils/pagination.ts";
+import { allOf } from "../utils/where.ts";
 
 const Courses = db.orm.public.Courses;
 const Lessons = db.orm.public.Lessons;
@@ -31,16 +32,15 @@ const Enrollments = db.orm.public.Enrollments;
 const courseFilter = (filters: { status?: CourseStatus; level?: CourseLevel; q?: string }) => {
   const pattern = likePattern(filters.q);
   return Courses.where((c) =>
-    and(
-      filters.status ? c.status.eq(filters.status) : c.courseId.isNotNull(),
-      filters.level ? c.targetLevel.eq(filters.level) : c.courseId.isNotNull(),
-      pattern
-        ? or(
-            c.title.ilike(pattern),
-            c.description.ilike(pattern),
-            c.lessons.some((l) => l.title.ilike(pattern)),
-          )
-        : c.courseId.isNotNull(),
+    allOf(
+      filters.status && c.status.eq(filters.status),
+      filters.level && c.targetLevel.eq(filters.level),
+      pattern &&
+        or(
+          c.title.ilike(pattern),
+          c.description.ilike(pattern),
+          c.lessons.some((l) => l.title.ilike(pattern)),
+        ),
     ),
   );
 };

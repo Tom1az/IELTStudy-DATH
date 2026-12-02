@@ -7,7 +7,7 @@ import type { CourseLevel, CourseStatus } from "../services/courses.ts";
 import type { Json, QuestionType } from "../services/questions.ts";
 import type { UserRole } from "../utils/public-user.ts";
 
-type SkillCategory = "listening" | "reading" | "writing" | "speaking";
+import type { SkillCategory } from "../services/skills.ts";
 
 // Empties every table and restarts the id counters, so each test starts from a blank
 // database. When a table is added to schema.prisma, add it here too.
