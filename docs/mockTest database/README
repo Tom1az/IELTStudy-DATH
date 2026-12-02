@@ -19,6 +19,4 @@ Current limitations:
 -> A course can never be changed / added new content once a learner taken that course
 
 // Archived courses cannot be changed to draft state
-// Archived courses cannot be deleted
-
-// No implimentation to delete a course
+// No implimentation to delete an archived course. Archived courses cannot be deleted. 
