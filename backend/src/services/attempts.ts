@@ -8,9 +8,9 @@ import type { PublicUser } from "../utils/public-user.ts";
 import { checkAnswerShape, isAnswerCorrect } from "./grading.ts";
 import type { Answer } from "./grading.ts";
 import { applyAttemptMastery } from "./bkt.ts";
-import { assertCanStudy } from "./courses.ts";
 import { assertLessonUnlocked } from "./gating.ts";
 import { lockLearner } from "./learner-lock.ts";
+import { assertCanStudyQuiz } from "./study-access.ts";
 import { loadQuizQuestions } from "./quiz-views.ts";
 import type { QuestionRow } from "./quiz-views.ts";
 import { findVisibleQuiz } from "./quizzes.ts";
@@ -108,7 +108,7 @@ export const startOrResumeAttempt = async (
   // learner isn't enrolled. The diagnostic has no course, so every learner may take it.
   const { quiz, course } = await findVisibleQuiz(quizId, user);
   if (course !== null) {
-    await assertCanStudy(course, user);
+    await assertCanStudyQuiz(course, quiz, user);
     await assertLessonUnlocked({ lessonId: quiz.lessonId!, courseId: course.courseId }, user);
   }
 

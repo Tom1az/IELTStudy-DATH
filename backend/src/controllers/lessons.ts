@@ -3,9 +3,10 @@ import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { assertLessonUnlocked, computeCourseLessonGates } from "../services/gating.ts";
+import { assertCanStudyLesson } from "../services/study-access.ts";
 import { buildLessonDetail, buildLessons, toProgress } from "../services/course-views.ts";
 import {
-  assertCanStudy,
+  // assertCanStudy,
   assertCourseOwner,
   assertEditable,
   findVisibleCourse,
@@ -101,8 +102,7 @@ const createLesson = async (req: Request, res: Response) => {
 
 const getLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
-  await assertCanStudy(course, req.user!);
-
+  await assertCanStudyLesson(course, lesson, req.user!);
   await assertLessonUnlocked(lesson, req.user!);
 
   return res.status(200).json({
@@ -240,8 +240,7 @@ const updateEnrollmentCompletion = async (userId: number, courseId: number) => {
 const setLessonProgress = async (req: Request, res: Response) => {
   const userId = req.user!.userId;
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
-  await assertCanStudy(course, req.user!);
-  await assertLessonUnlocked(lesson, req.user!);
+  await assertCanStudyLesson(course, lesson, req.user!);  await assertLessonUnlocked(lesson, req.user!);
 
   const { status }: { status: "in_progress" | "completed" } = req.value!.body;
 
