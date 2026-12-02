@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { LEVEL_ENTRY, LEVEL_THEME, cx } from "@/lib/format";
 import { SKILL_CATEGORIES } from "@/lib/types";
 import { SkillChip, Skeleton } from "@/components/ui";
-import { SkillTile } from "@/components/SkillIcon";
+import { SkillTile } from "@/components/learning/SkillIcon";
 import { SiteFooter } from "@/components/layout/SiteHeader";
 
 const SKILL_COPY = {

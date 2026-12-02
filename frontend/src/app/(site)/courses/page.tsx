@@ -10,7 +10,7 @@ import { SKILL_CATEGORIES } from "@/lib/types";
 import { useAsync, useDebounced } from "@/lib/hooks";
 import { LEVEL_THEME, SKILL_META, cx, plural } from "@/lib/format";
 import { EmptyState, ErrorState, Pagination, Skeleton, SkillChip } from "@/components/ui";
-import { EnrollButton } from "@/components/EnrollButton";
+import { EnrollButton } from "@/components/learning/EnrollButton";
 import { SiteFooter } from "@/components/layout/SiteHeader";
 import { useAuth } from "@/lib/auth-context";
 

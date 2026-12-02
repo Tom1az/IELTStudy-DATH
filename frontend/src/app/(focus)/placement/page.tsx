@@ -8,7 +8,7 @@ import { practiceApi } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { RequireRole, useAuth } from "@/lib/auth-context";
 import { ErrorState, PageLoader, useToast } from "@/components/ui";
-import { SkillTile } from "@/components/SkillIcon";
+import { SkillTile } from "@/components/learning/SkillIcon";
 import { QuizRunner } from "@/components/quiz/QuizRunner";
 import { Logo } from "@/components/layout/Logo";
 

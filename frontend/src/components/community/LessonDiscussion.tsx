@@ -7,7 +7,7 @@ import type { LessonComment } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { cx, timeAgo } from "@/lib/format";
 import { Avatar, ConfirmDialog, Spinner, useToast } from "@/components/ui";
-import { ReportButton } from "@/components/ReportButton";
+import { ReportButton } from "@/components/community/ReportButton";
 
 const PAGE_SIZE = 10;
 

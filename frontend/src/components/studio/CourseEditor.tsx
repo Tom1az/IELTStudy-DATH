@@ -11,7 +11,7 @@ import { buildSyllabus, toCourse } from "@/lib/api/mappers";
 import { useAsync } from "@/lib/hooks";
 import { SKILL_META } from "@/lib/format";
 import { Alert, ConfirmDialog, ErrorState, Modal, PageLoader, Select, Spinner, Tabs, TextArea, TextInput, useToast } from "@/components/ui";
-import { SkillTile } from "@/components/SkillIcon";
+import { SkillTile } from "@/components/learning/SkillIcon";
 import { CourseStatusPill } from "@/components/studio/CourseStatusPill";
 import { SkillPicker } from "@/components/studio/SkillPicker";
 

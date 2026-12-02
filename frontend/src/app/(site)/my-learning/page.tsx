@@ -10,9 +10,9 @@ import { RequireRole } from "@/lib/auth-context";
 import { SKILL_META, band, fmtDate } from "@/lib/format";
 import { SKILL_CATEGORIES } from "@/lib/types";
 import { EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui";
-import { RecommendationList, recHref } from "@/components/RecommendationList";
+import { RecommendationList, recHref } from "@/components/learning/RecommendationList";
 import { RadarChart } from "@/components/charts";
-import { SkillIcon } from "@/components/SkillIcon";
+import { SkillIcon } from "@/components/learning/SkillIcon";
 
 // Bands run from about 3 to 7.5 in this app, so a band is drawn as (band - 3) / 4.5 on the radar
 const BAND_MIN = 3;

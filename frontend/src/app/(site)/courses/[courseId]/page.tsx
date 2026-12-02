@@ -9,8 +9,8 @@ import { catalogApi } from "@/lib/api";
 import type { CourseDetail } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { LEVEL_ENTRY, LEVEL_THEME, SKILL_META, cx, plural } from "@/lib/format";
-import { SkillTile } from "@/components/SkillIcon";
-import { EnrollButton } from "@/components/EnrollButton";
+import { SkillTile } from "@/components/learning/SkillIcon";
+import { EnrollButton } from "@/components/learning/EnrollButton";
 import { SiteFooter } from "@/components/layout/SiteHeader";
 
 function Syllabus({ detail }: { detail: CourseDetail }) {

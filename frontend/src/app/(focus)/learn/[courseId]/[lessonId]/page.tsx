@@ -11,9 +11,9 @@ import { useAsync } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth-context";
 import { SKILL_META, cx } from "@/lib/format";
 import { ErrorState, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
-import { SkillIcon } from "@/components/SkillIcon";
-import { LessonDiscussion } from "@/components/LessonDiscussion";
-import { ReportButton } from "@/components/ReportButton";
+import { SkillIcon } from "@/components/learning/SkillIcon";
+import { LessonDiscussion } from "@/components/community/LessonDiscussion";
+import { ReportButton } from "@/components/community/ReportButton";
 
 function Sidebar({ view, onNavigate }: { view: LessonView; onNavigate?: () => void }) {
   const [openSkill, setOpenSkill] = useState<SkillCategory | null>(view.lesson.skill);

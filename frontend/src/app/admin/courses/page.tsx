@@ -133,11 +133,3 @@ function AdminCoursesInner() {
     </div>
   );
 }
-
-export default function AdminCourses() {
-  return (
-    <Suspense>
-      <AdminCoursesInner />
-    </Suspense>
-  );
-}
