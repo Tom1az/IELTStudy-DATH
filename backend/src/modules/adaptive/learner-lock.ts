@@ -1,3 +1,4 @@
+// A per-learner lock for the transactions that change mastery and recommendations.
 import { db } from "../../prisma/db.ts";
 
 // First key of the advisory lock, so these locks can't clash with any other use of them

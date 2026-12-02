@@ -85,7 +85,9 @@ const toComment = (
 const loadAuthors = async (rows: CommentRow[]) => {
   const ids = [...new Set(rows.map((r) => r.userId))];
   const users = ids.length > 0 ? await orm.Users.where((u) => u.userId.in(ids)).all() : [];
-  return new Map(users.map((u) => [u.userId, { userId: u.userId, fullName: u.fullName, role: u.role }]));
+  return new Map(
+    users.map((u) => [u.userId, { userId: u.userId, fullName: u.fullName, role: u.role }]),
+  );
 };
 
 // Top-level comments newest first, each with its live replies oldest first. A removed top-level
@@ -96,7 +98,10 @@ export const listComments = async (lessonId: number, viewer: PublicUser, paging:
     and(
       c.lessonId.eq(lessonId),
       c.parentId.isNull(),
-      or(c.deletedAt.isNull(), c.replies.some((r) => r.deletedAt.isNull())),
+      or(
+        c.deletedAt.isNull(),
+        c.replies.some((r) => r.deletedAt.isNull()),
+      ),
     ),
   );
   const { limit, offset } = pageWindow(paging);
@@ -126,7 +131,9 @@ export const listComments = async (lessonId: number, viewer: PublicUser, paging:
         authors,
         course,
         viewer,
-        replies.filter((r) => r.parentId === row.commentId).map((r) => toComment(r, authors, course, viewer)),
+        replies
+          .filter((r) => r.parentId === row.commentId)
+          .map((r) => toComment(r, authors, course, viewer)),
       ),
     ),
     ...pageMeta(count, paging),
@@ -205,7 +212,10 @@ export const removeComment = async (
 ) => {
   const { row, course } = await findLiveComment(commentId, viewer);
   if (!options.skipChecks && row.userId !== viewer.userId && !canModerate(course, viewer)) {
-    throw httpError(403, "Only the author, the course's instructor or an admin can remove this comment");
+    throw httpError(
+      403,
+      "Only the author, the course's instructor or an admin can remove this comment",
+    );
   }
 
   const apply = async (txOrm: typeof orm) => {

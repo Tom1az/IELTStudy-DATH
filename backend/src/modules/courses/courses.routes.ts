@@ -1,10 +1,18 @@
+// /api/v1/courses/*. Lessons of a course are created here too (POST /courses/:id/lessons).
 import express from "express";
 import { authenticate, authorize } from "../../shared/middlewares/auth.ts";
-import { validateBody, validateParams, validateQuery, schemas } from "../../shared/validator.ts";
+import { idSchema, validateBody, validateParams, validateQuery } from "../../shared/validator.ts";
 
 import coursesController from "./courses.controller.ts";
-import learningController from "../adaptive/learning.controller.ts";
 import lessonsController from "../lessons/lessons.controller.ts";
+import {
+  approveInputSchema,
+  catalogQuerySchema,
+  courseInputSchema,
+  courseUpdateSchema,
+  rejectInputSchema,
+} from "./courses.schemas.ts";
+import { lessonInputSchema } from "../lessons/lessons.schemas.ts";
 
 const router = express.Router();
 
@@ -12,16 +20,12 @@ const router = express.Router();
 // is checked in the controllers.
 router.use(authenticate);
 
-const courseId = validateParams(schemas.idSchema, "courseId");
+const courseId = validateParams(idSchema, "courseId");
 
 router
   .route("/")
-  .get(validateQuery(schemas.catalogQuerySchema), coursesController.listCatalog)
-  .post(
-    authorize("instructor"),
-    validateBody(schemas.courseInputSchema),
-    coursesController.createCourse,
-  );
+  .get(validateQuery(catalogQuerySchema), coursesController.listCatalog)
+  .post(authorize("instructor"), validateBody(courseInputSchema), coursesController.createCourse);
 
 router
   .route("/:courseId")
@@ -29,7 +33,7 @@ router
   .patch(
     authorize("instructor"),
     courseId,
-    validateBody(schemas.courseUpdateSchema),
+    validateBody(courseUpdateSchema),
     coursesController.updateCourse,
   )
   .delete(authorize("instructor"), courseId, coursesController.deleteCourse);
@@ -46,14 +50,14 @@ router.post(
   "/:courseId/approve",
   authorize("admin"),
   courseId,
-  validateBody(schemas.approveInputSchema),
+  validateBody(approveInputSchema),
   coursesController.approveCourse,
 );
 router.post(
   "/:courseId/reject",
   authorize("admin"),
   courseId,
-  validateBody(schemas.rejectInputSchema),
+  validateBody(rejectInputSchema),
   coursesController.rejectCourse,
 );
 router.post(
@@ -63,7 +67,6 @@ router.post(
   coursesController.archiveCourse,
 );
 router.post("/:courseId/enroll", authorize("learner"), courseId, coursesController.enrollInCourse);
-router.get("/:courseId/gates", authorize("learner"), courseId, learningController.getCourseGates);
 router.delete("/:courseId/enroll", authorize("learner"), courseId, coursesController.leaveCourse);
 
 // Lessons are listed and created under their course
@@ -73,7 +76,7 @@ router
   .post(
     authorize("instructor"),
     courseId,
-    validateBody(schemas.lessonInputSchema),
+    validateBody(lessonInputSchema),
     lessonsController.createLesson,
   );
 

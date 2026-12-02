@@ -47,10 +47,3 @@ export const likePattern = (q: string | undefined) => {
   if (!text) return null;
   return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 };
-
-// Pages an array that is already in memory. Used where the rows have to be built and filtered
-// in code first (e.g. a list joined across several tables); the database pages everything else.
-export const pageOf = <T>(rows: T[], query: PageQuery) => {
-  const { limit, offset } = pageWindow(query);
-  return { items: rows.slice(offset, offset + limit), meta: pageMeta(rows.length, query) };
-};

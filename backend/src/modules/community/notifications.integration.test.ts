@@ -26,7 +26,10 @@ describe("GET /api/v1/me/notifications", () => {
       .set("Authorization", authHeader(user.userId));
 
     expect(res.status).toBe(200);
-    expect(res.body.notifications.map((n: { title: string }) => n.title)).toEqual(["Second", "First"]);
+    expect(res.body.notifications.map((n: { title: string }) => n.title)).toEqual([
+      "Second",
+      "First",
+    ]);
     expect(res.body.unreadCount).toBe(2);
     expect(res.body).toMatchObject({ page: 1, total: 2, totalPages: 1 });
     expect(Object.keys(res.body.notifications[0]).sort()).toEqual(
@@ -63,9 +66,9 @@ describe("GET /api/v1/me/notifications", () => {
     const unread = await request(app)
       .get("/api/v1/me/notifications?unread=true")
       .set("Authorization", header);
-    expect(unread.body.notifications.map((n: { notificationId: number }) => n.notificationId)).toEqual([
-      b.notificationId,
-    ]);
+    expect(
+      unread.body.notifications.map((n: { notificationId: number }) => n.notificationId),
+    ).toEqual([b.notificationId]);
     expect(unread.body.unreadCount).toBe(1);
   });
 
@@ -75,7 +78,9 @@ describe("GET /api/v1/me/notifications", () => {
     await send(user.userId, "B");
     const header = authHeader(user.userId);
 
-    const res = await request(app).post("/api/v1/me/notifications/read-all").set("Authorization", header);
+    const res = await request(app)
+      .post("/api/v1/me/notifications/read-all")
+      .set("Authorization", header);
     expect(res.status).toBe(200);
     expect(res.body.updated).toBe(2);
 

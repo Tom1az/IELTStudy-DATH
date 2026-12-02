@@ -1,8 +1,14 @@
-// Recommender (formula decided 2026-11-24; full text in openapi.yaml, GET /recommendations).
-// For each weak skill (mastery < 0.65) it ranks the unlocked lessons tagged with it, keeps the
-// top 3 with a diversity penalty, and logs them in `recommendations` (for Precision@3 / MRR).
-// Core lessons come only from courses the learner is enrolled in; remedial lessons from any
-// approved course, because any learner may open those.
+// The recommender: which lessons to study next, and why.
+//
+// Content-based filtering on top of BKT. The learner's weak skills (mastery below 0.65) form a
+// "need" vector; every lesson has a skill-tag vector (lesson_skills). Each lesson the learner can
+// open gets a score (SCORE below), the best three are picked with a penalty for repeating a skill,
+// and the batch is saved in `recommendations` with a sentence explaining each pick. The saved rows
+// are what Precision@3 and MRR are measured on (clicked_at).
+//
+// Which lessons can be recommended: unlocked ones (gating.service.ts); core lessons only from
+// courses the learner is enrolled in, remedial lessons from any approved course (anyone may open
+// those). Decided 2026-11-24; the formula is also in openapi.yaml, GET /recommendations.
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";
 import { httpError } from "../../shared/http-error.ts";
@@ -27,7 +33,27 @@ type RecommendationRow = {
   clickedAt: Temporal.Instant | null;
 };
 
+// How many lessons one batch recommends
 export const TOP_K = 3;
+
+// score = similarity·0.50 + urgency·0.25 + the bonuses that apply − the penalty that applies
+const SCORE = {
+  similarity: 0.5, // cosine(need vector, lesson tags): does the lesson train what I lack?
+  urgency: 0.25, // how far the main weak skill is below 0.65 (0 to 1)
+  remedialLesson: 0.2, // short targeted lessons first...
+  coreLesson: 0.05, // ...over full course lessons
+  levelFitsTarget: 0.1, // the course level matches my target band
+  enrolled: 0.08, // a course I'm already in
+  justPractised: 0.12, // the skill was in the quiz I just took
+  alreadyCompleted: -0.35, // I finished this lesson before
+  sameSkillAgain: -0.15, // applied while picking: favour a list that covers several skills
+};
+// A skill in the quiz just taken counts this much more in the need vector
+const JUST_PRACTISED_NEED_BOOST = 1.25;
+
+type SkillTag = { skillId: number; weight: number };
+type WeakSkill = { skillId: number; name: string; masteryProb: number };
+type Candidate = { lessonId: number; primary: WeakSkill; baseScore: number };
 
 const preferredLevel = (targetBand: number | null): "beginner" | "intermediate" | "advanced" => {
   if (targetBand === null || targetBand < 6.0) return "beginner";
@@ -35,10 +61,8 @@ const preferredLevel = (targetBand: number | null): "beginner" | "intermediate" 
   return "advanced";
 };
 
-const cosineSimilarity = (
-  need: Map<number, number>,
-  tags: Array<{ skillId: number; weight: number }>,
-): number => {
+// cos(a, b) = a·b / (|a|·|b|): 1 when the lesson trains exactly what is missing, 0 when unrelated
+const cosineSimilarity = (need: Map<number, number>, tags: SkillTag[]): number => {
   if (need.size === 0 || tags.length === 0) return 0;
   let dot = 0;
   let tagNormSq = 0;
@@ -50,6 +74,44 @@ const cosineSimilarity = (
   for (const value of need.values()) needNormSq += value * value;
   const denom = Math.sqrt(needNormSq) * Math.sqrt(tagNormSq);
   return denom > 0 ? dot / denom : 0;
+};
+
+// The skills tagged on the questions of an attempt's quiz
+const skillsOfAttempt = async (orm: Orm, attemptId: number) => {
+  const skills = new Set<number>();
+  const attempt = await orm.QuizAttempts.first({ attemptId });
+  if (!attempt) return skills;
+  const links = await orm.QuizQuestions.where({ quizId: attempt.quizId }).all();
+  if (links.length === 0) return skills;
+  const tags = await orm.QuestionSkills.where((qs) =>
+    qs.questionId.in(links.map((l) => l.questionId)),
+  ).all();
+  for (const tag of tags) skills.add(tag.skillId);
+  return skills;
+};
+
+// Picks the best TOP_K candidates one at a time. After a skill is picked, other lessons for the
+// same skill lose SCORE.sameSkillAgain, so three lessons on one skill rarely fill the list.
+const pickTopK = (candidates: Candidate[]) => {
+  const picked: Array<Candidate & { finalScore: number }> = [];
+  const usedSkills = new Set<number>();
+  const pool = [...candidates];
+  while (picked.length < TOP_K && pool.length > 0) {
+    let bestIdx = 0;
+    let bestScore = -Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const penalty = usedSkills.has(pool[i]!.primary.skillId) ? -SCORE.sameSkillAgain : 0;
+      const adjusted = pool[i]!.baseScore - penalty;
+      if (adjusted > bestScore) {
+        bestScore = adjusted;
+        bestIdx = i;
+      }
+    }
+    const [choice] = pool.splice(bestIdx, 1);
+    usedSkills.add(choice!.primary.skillId);
+    picked.push({ ...choice!, finalScore: Math.max(0.01, Math.round(bestScore * 100) / 100) });
+  }
+  return picked;
 };
 
 // Builds and saves one batch. Runs inside the caller's transaction, which holds the learner's
@@ -65,10 +127,10 @@ export const generateRecommendationRows = async (
       .all();
     if (existing.length > 0) return existing;
   }
-
   const user = await orm.Users.first({ userId });
   if (!user) return [];
 
+  // 1. Weak skills (below 0.65), weakest first. None: nothing to recommend.
   const masteryRows = await orm.UserSkillMastery.where({ userId })
     .include("skill", (s) => s.select("skillId", "skillCode", "name", "category"))
     .all();
@@ -77,34 +139,27 @@ export const generateRecommendationRows = async (
     .sort((a, b) => a.masteryProb - b.masteryProb);
   if (weakSkills.length === 0) return [];
 
-  // Skills in the quiz just taken get a boost: the learner is working on them right now
-  const emphasized = new Set<number>();
-  if (sourceAttemptId !== undefined) {
-    const attempt = await orm.QuizAttempts.first({ attemptId: sourceAttemptId });
-    if (attempt) {
-      const links = await orm.QuizQuestions.where({ quizId: attempt.quizId }).all();
-      if (links.length > 0) {
-        const tags = await orm.QuestionSkills.where((qs) =>
-          qs.questionId.in(links.map((l) => l.questionId)),
-        ).all();
-        for (const tag of tags) emphasized.add(tag.skillId);
-      }
-    }
-  }
-
+  // 2. The need vector: how far each weak skill is below 0.65, boosted for the skills of the quiz
+  //    just taken (the learner is working on them right now)
+  const justPractised =
+    sourceAttemptId !== undefined ? await skillsOfAttempt(orm, sourceAttemptId) : new Set<number>();
   const need = new Map<number, number>();
-  const weakById = new Map<number, { skillId: number; name: string; masteryProb: number }>();
+  const weakById = new Map<number, WeakSkill>();
   for (const weak of weakSkills) {
     const gap = Math.max(0.01, MASTERY_THRESHOLD - weak.masteryProb);
-    need.set(weak.skillId, gap * (emphasized.has(weak.skillId) ? 1.25 : 1));
-    weakById.set(weak.skillId, { skillId: weak.skillId, name: weak.skill!.name, masteryProb: weak.masteryProb });
+    need.set(weak.skillId, gap * (justPractised.has(weak.skillId) ? JUST_PRACTISED_NEED_BOOST : 1));
+    weakById.set(weak.skillId, {
+      skillId: weak.skillId,
+      name: weak.skill!.name,
+      masteryProb: weak.masteryProb,
+    });
   }
 
+  // 3. The lessons of approved courses, their skill tags, and what this learner has done
   const courses = await orm.Courses.where({ status: "approved" }).all();
   if (courses.length === 0) return [];
   const courseById = new Map(courses.map((c) => [c.courseId, c]));
   const courseIds = courses.map((c) => c.courseId);
-
   const [lessons, enrollments, progress] = await Promise.all([
     orm.Lessons.where((l) => l.courseId.in(courseIds)).all(),
     orm.Enrollments.where({ userId }).all(),
@@ -114,17 +169,18 @@ export const generateRecommendationRows = async (
   const lessonSkills = await orm.LessonSkills.where((ls) =>
     ls.lessonId.in(lessons.map((l) => l.lessonId)),
   ).all();
-
-  const tagsByLesson = new Map<number, Array<{ skillId: number; weight: number }>>();
+  const tagsByLesson = new Map<number, SkillTag[]>();
   for (const ls of lessonSkills) {
     const list = tagsByLesson.get(ls.lessonId) ?? [];
     list.push({ skillId: ls.skillId, weight: ls.weight });
     tagsByLesson.set(ls.lessonId, list);
   }
   const enrolled = new Set(enrollments.map((e) => e.courseId));
-  const completed = new Set(progress.filter((p) => p.status === "completed").map((p) => p.lessonId));
+  const completed = new Set(
+    progress.filter((p) => p.status === "completed").map((p) => p.lessonId),
+  );
 
-  // A locked lesson can't be opened, so recommending it would be a dead end
+  // 4. Locked lessons can't be opened, so recommending one would be a dead end
   const masteryBySkill = new Map(masteryRows.map((m) => [m.skillId, m.masteryProb]));
   const locked = new Set<number>();
   for (const courseId of courseIds) {
@@ -137,26 +193,20 @@ export const generateRecommendationRows = async (
     for (const gate of gates.values()) if (gate.locked) locked.add(gate.lessonId);
   }
 
+  // 5. Score every lesson the learner can open that trains at least one weak skill
   const level = preferredLevel(user.targetBand);
-  type Candidate = {
-    lessonId: number;
-    primary: { skillId: number; name: string; masteryProb: number };
-    baseScore: number;
-  };
   const candidates: Candidate[] = [];
-
   for (const lesson of lessons) {
     const course = courseById.get(lesson.courseId)!;
     if (locked.has(lesson.lessonId)) continue;
-    // A core lesson needs an enrolment, so only enrolled courses' core lessons can be opened
-    if (lesson.kind === "core" && !enrolled.has(course.courseId)) continue;
+    if (lesson.kind === "core" && !enrolled.has(course.courseId)) continue; // core lessons need an enrolment
 
     const tags = tagsByLesson.get(lesson.lessonId) ?? [];
+    // The lesson's main weak skill: the largest (gap × tag weight)
     const matching = tags
       .map((tag) => ({ tag, weak: weakById.get(tag.skillId) }))
-      .filter((x): x is { tag: (typeof tags)[number]; weak: NonNullable<typeof x.weak> } => !!x.weak);
+      .filter((x): x is { tag: SkillTag; weak: WeakSkill } => !!x.weak);
     if (matching.length === 0) continue;
-
     matching.sort(
       (a, b) =>
         (MASTERY_THRESHOLD - b.weak.masteryProb) * b.tag.weight -
@@ -165,14 +215,13 @@ export const generateRecommendationRows = async (
     const primary = matching[0]!.weak;
 
     const raw =
-      0.5 * cosineSimilarity(need, tags) +
-      0.25 * ((MASTERY_THRESHOLD - primary.masteryProb) / MASTERY_THRESHOLD) +
-      (lesson.kind === "remedial" ? 0.2 : 0.05) +
-      (course.targetLevel === level ? 0.1 : 0) +
-      (enrolled.has(course.courseId) ? 0.08 : 0) +
-      (emphasized.has(primary.skillId) ? 0.12 : 0) +
-      (completed.has(lesson.lessonId) ? -0.35 : 0);
-
+      SCORE.similarity * cosineSimilarity(need, tags) +
+      SCORE.urgency * ((MASTERY_THRESHOLD - primary.masteryProb) / MASTERY_THRESHOLD) +
+      (lesson.kind === "remedial" ? SCORE.remedialLesson : SCORE.coreLesson) +
+      (course.targetLevel === level ? SCORE.levelFitsTarget : 0) +
+      (enrolled.has(course.courseId) ? SCORE.enrolled : 0) +
+      (justPractised.has(primary.skillId) ? SCORE.justPractised : 0) +
+      (completed.has(lesson.lessonId) ? SCORE.alreadyCompleted : 0);
     candidates.push({
       lessonId: lesson.lessonId,
       primary,
@@ -180,27 +229,9 @@ export const generateRecommendationRows = async (
     });
   }
 
-  // Greedy top 3, with a penalty for a skill already picked so the list covers several skills
-  const picked: Array<Candidate & { finalScore: number }> = [];
-  const usedSkills = new Set<number>();
-  const pool = [...candidates];
-  while (picked.length < TOP_K && pool.length > 0) {
-    let bestIdx = 0;
-    let bestScore = -Infinity;
-    for (let i = 0; i < pool.length; i++) {
-      const adjusted = pool[i]!.baseScore - (usedSkills.has(pool[i]!.primary.skillId) ? 0.15 : 0);
-      if (adjusted > bestScore) {
-        bestScore = adjusted;
-        bestIdx = i;
-      }
-    }
-    const [choice] = pool.splice(bestIdx, 1);
-    usedSkills.add(choice!.primary.skillId);
-    picked.push({ ...choice!, finalScore: Math.max(0.01, Math.round(bestScore * 100) / 100) });
-  }
-
+  // 6. The top three, saved with a plain-language reason
   const rows: RecommendationRow[] = [];
-  for (const [index, item] of picked.entries()) {
+  for (const [index, item] of pickTopK(candidates).entries()) {
     rows.push(
       await orm.Recommendations.create({
         userId,
@@ -290,7 +321,9 @@ export const markRecommendationClicked = async (recommendationId: number, userId
     throw httpError(403, "You don't have permission to do this");
   }
   if (rec.clickedAt === null) {
-    await orm.Recommendations.where({ recommendationId }).update({ clickedAt: Temporal.Now.instant() });
+    await orm.Recommendations.where({ recommendationId }).update({
+      clickedAt: Temporal.Now.instant(),
+    });
   }
 };
 
@@ -308,7 +341,8 @@ export const buildRecommendationViews = async (rows: RecommendationRow[]) => {
     orm.Enrollments.where({ userId: rows[0]!.userId }).all(),
   ]);
   const courseIds = lessons.map((l) => l.courseId);
-  const courses = courseIds.length > 0 ? await orm.Courses.where((c) => c.courseId.in(courseIds)).all() : [];
+  const courses =
+    courseIds.length > 0 ? await orm.Courses.where((c) => c.courseId.in(courseIds)).all() : [];
 
   const courseById = new Map(courses.map((c) => [c.courseId, c]));
   const lessonById = new Map(lessons.map((l) => [l.lessonId, l]));

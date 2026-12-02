@@ -1,3 +1,4 @@
+// The question bank: instructors write questions and tag each with skills (the Q-matrix).
 import type { Request, Response } from "express";
 import { db } from "../../prisma/db.ts";
 import {

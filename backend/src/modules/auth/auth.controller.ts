@@ -1,3 +1,4 @@
+// Register, log in, and reset a forgotten password.
 import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 import bcrypt from "bcrypt";
@@ -169,7 +170,9 @@ const resetPassword = async (req: Request, res: Response) => {
     });
   });
 
-  return res.status(200).json({ message: "Your password has been changed. Log in with the new one" });
+  return res
+    .status(200)
+    .json({ message: "Your password has been changed. Log in with the new one" });
 };
 
 export default {

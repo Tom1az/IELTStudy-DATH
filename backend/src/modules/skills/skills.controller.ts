@@ -1,3 +1,4 @@
+// GET /skills: the micro-skill taxonomy (read-only; it comes from the seed).
 import type { Request, Response } from "express";
 import { db } from "../../prisma/db.ts";
 import type { SkillCategory } from "./skills.service.ts";

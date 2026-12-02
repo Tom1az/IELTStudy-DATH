@@ -39,7 +39,9 @@ export const audit = async (
     action: varchar<64>(entry.action),
     targetType: varchar<32>(entry.targetType),
     targetId: entry.targetId,
-    summary: varchar<500>(entry.summary.length > 500 ? `${entry.summary.slice(0, 499)}…` : entry.summary),
+    summary: varchar<500>(
+      entry.summary.length > 500 ? `${entry.summary.slice(0, 499)}…` : entry.summary,
+    ),
     details: (entry.details ?? null) as never,
   });
 };
@@ -65,7 +67,9 @@ export const listAuditEntries = async (
       .all(),
   ]);
 
-  const actorIds = [...new Set(rows.map((r) => r.actorId).filter((id): id is number => id !== null))];
+  const actorIds = [
+    ...new Set(rows.map((r) => r.actorId).filter((id): id is number => id !== null)),
+  ];
   const actors =
     actorIds.length > 0 ? await orm.Users.where((u) => u.userId.in(actorIds)).all() : [];
   const actorById = new Map(actors.map((u) => [u.userId, u]));

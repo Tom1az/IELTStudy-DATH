@@ -32,9 +32,14 @@ const setUp = async () => {
 };
 
 const post = (lessonId: number, userId: number, body: object) =>
-  request(app).post(`/api/v1/lessons/${lessonId}/comments`).set("Authorization", authHeader(userId)).send(body);
+  request(app)
+    .post(`/api/v1/lessons/${lessonId}/comments`)
+    .set("Authorization", authHeader(userId))
+    .send(body);
 const list = (lessonId: number, userId: number, query = "") =>
-  request(app).get(`/api/v1/lessons/${lessonId}/comments${query}`).set("Authorization", authHeader(userId));
+  request(app)
+    .get(`/api/v1/lessons/${lessonId}/comments${query}`)
+    .set("Authorization", authHeader(userId));
 
 describe("lesson discussion", () => {
   it("posts comments and one level of replies, newest thread first, and notifies the parent's author", async () => {
@@ -42,10 +47,16 @@ describe("lesson discussion", () => {
     const first = await post(lesson.lessonId, alice.userId, { body: "Is the answer B?" });
     expect(first.status).toBe(201);
     const second = await post(lesson.lessonId, bob.userId, { body: "Great lesson" });
-    const reply = await post(lesson.lessonId, bob.userId, { body: "Yes, B.", parentId: first.body.comment.commentId });
+    const reply = await post(lesson.lessonId, bob.userId, {
+      body: "Yes, B.",
+      parentId: first.body.comment.commentId,
+    });
     expect(reply.status).toBe(201);
 
-    const nested = await post(lesson.lessonId, alice.userId, { body: "x", parentId: reply.body.comment.commentId });
+    const nested = await post(lesson.lessonId, alice.userId, {
+      body: "x",
+      parentId: reply.body.comment.commentId,
+    });
     expect(nested.status).toBe(400);
 
     const res = await list(lesson.lessonId, alice.userId);
@@ -55,8 +66,16 @@ describe("lesson discussion", () => {
       first.body.comment.commentId,
     ]);
     expect(res.body.comments[1].replies).toHaveLength(1);
-    expect(res.body.comments[1]).toMatchObject({ canEdit: true, canDelete: true, author: { userId: alice.userId } });
-    expect(res.body.comments[1].replies[0]).toMatchObject({ canEdit: false, canDelete: false, body: "Yes, B." });
+    expect(res.body.comments[1]).toMatchObject({
+      canEdit: true,
+      canDelete: true,
+      author: { userId: alice.userId },
+    });
+    expect(res.body.comments[1].replies[0]).toMatchObject({
+      canEdit: false,
+      canDelete: false,
+      body: "Yes, B.",
+    });
     expect(res.body).toMatchObject({ total: 2, page: 1 });
 
     const notes = await db.orm.public.Notifications.where({ userId: alice.userId }).all();
@@ -73,16 +92,41 @@ describe("lesson discussion", () => {
     const { alice, bob, instructor, lesson } = await setUp();
     const c = (await post(lesson.lessonId, alice.userId, { body: "Typo here" })).body.comment;
 
-    const byBob = await request(app).patch(`/api/v1/comments/${c.commentId}`).set("Authorization", authHeader(bob.userId)).send({ body: "x" });
+    const byBob = await request(app)
+      .patch(`/api/v1/comments/${c.commentId}`)
+      .set("Authorization", authHeader(bob.userId))
+      .send({ body: "x" });
     expect(byBob.status).toBe(403);
-    const edited = await request(app).patch(`/api/v1/comments/${c.commentId}`).set("Authorization", authHeader(alice.userId)).send({ body: "Fixed" });
+    const edited = await request(app)
+      .patch(`/api/v1/comments/${c.commentId}`)
+      .set("Authorization", authHeader(alice.userId))
+      .send({ body: "Fixed" });
     expect(edited.body.comment).toMatchObject({ body: "Fixed", edited: true });
 
-    expect((await request(app).delete(`/api/v1/comments/${c.commentId}`).set("Authorization", authHeader(bob.userId))).status).toBe(403);
-    expect((await request(app).delete(`/api/v1/comments/${c.commentId}`).set("Authorization", authHeader(instructor.userId))).status).toBe(200);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/v1/comments/${c.commentId}`)
+          .set("Authorization", authHeader(bob.userId))
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/v1/comments/${c.commentId}`)
+          .set("Authorization", authHeader(instructor.userId))
+      ).status,
+    ).toBe(200);
     // Gone, and it had no replies, so it leaves the list
     expect((await list(lesson.lessonId, alice.userId)).body.comments).toEqual([]);
-    expect((await request(app).patch(`/api/v1/comments/${c.commentId}`).set("Authorization", authHeader(alice.userId)).send({ body: "x" })).status).toBe(404);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/comments/${c.commentId}`)
+          .set("Authorization", authHeader(alice.userId))
+          .send({ body: "x" })
+      ).status,
+    ).toBe(404);
   });
 
   it("keeps a removed comment with replies as a placeholder, and audits an admin's removal", async () => {
@@ -90,12 +134,22 @@ describe("lesson discussion", () => {
     const c = (await post(lesson.lessonId, alice.userId, { body: "Rude words" })).body.comment;
     await post(lesson.lessonId, bob.userId, { body: "Please be nice", parentId: c.commentId });
 
-    await request(app).delete(`/api/v1/comments/${c.commentId}`).set("Authorization", authHeader(admin.userId));
+    await request(app)
+      .delete(`/api/v1/comments/${c.commentId}`)
+      .set("Authorization", authHeader(admin.userId));
     const res = await list(lesson.lessonId, bob.userId);
-    expect(res.body.comments[0]).toMatchObject({ removed: true, removedByModerator: true, body: null, author: null });
+    expect(res.body.comments[0]).toMatchObject({
+      removed: true,
+      removedByModerator: true,
+      body: null,
+      author: null,
+    });
     expect(res.body.comments[0].replies).toHaveLength(1);
 
-    const replyToRemoved = await post(lesson.lessonId, bob.userId, { body: "x", parentId: c.commentId });
+    const replyToRemoved = await post(lesson.lessonId, bob.userId, {
+      body: "x",
+      parentId: c.commentId,
+    });
     expect(replyToRemoved.status).toBe(409);
 
     const audit = await db.orm.public.AdminAuditLogs.where({ actorId: admin.userId }).all();
@@ -121,7 +175,10 @@ describe("content reports", () => {
       .set("Authorization", authHeader(bob.userId))
       .send({ targetType: "comment", targetId: c.commentId, reason: "It is spam" });
     expect(report.status).toBe(201);
-    expect(report.body.report).toMatchObject({ status: "open", target: { preview: "Spam link", lessonId: lesson.lessonId } });
+    expect(report.body.report).toMatchObject({
+      status: "open",
+      target: { preview: "Spam link", lessonId: lesson.lessonId },
+    });
 
     const twice = await request(app)
       .post("/api/v1/reports")
@@ -129,7 +186,9 @@ describe("content reports", () => {
       .send({ targetType: "comment", targetId: c.commentId, reason: "Again" });
     expect(twice.status).toBe(409);
 
-    const queue = await request(app).get("/api/v1/admin/reports?status=open").set("Authorization", authHeader(admin.userId));
+    const queue = await request(app)
+      .get("/api/v1/admin/reports?status=open")
+      .set("Authorization", authHeader(admin.userId));
     expect(queue.body.reports).toHaveLength(1);
     expect(queue.body).toMatchObject({ total: 1 });
 
@@ -138,7 +197,11 @@ describe("content reports", () => {
       .set("Authorization", authHeader(admin.userId))
       .send({ status: "resolved", note: "Removed, thanks", removeComment: true });
     expect(handled.status).toBe(200);
-    expect(handled.body.report).toMatchObject({ status: "resolved", handledBy: { userId: admin.userId }, target: { removed: true } });
+    expect(handled.body.report).toMatchObject({
+      status: "resolved",
+      handledBy: { userId: admin.userId },
+      target: { removed: true },
+    });
 
     const again = await request(app)
       .patch(`/api/v1/admin/reports/${report.body.report.reportId}`)
@@ -146,7 +209,10 @@ describe("content reports", () => {
       .send({ status: "dismissed" });
     expect(again.status).toBe(409);
 
-    const notes = await db.orm.public.Notifications.where({ userId: bob.userId, type: "report.handled" as never }).all();
+    const notes = await db.orm.public.Notifications.where({
+      userId: bob.userId,
+      type: "report.handled" as never,
+    }).all();
     expect(notes).toHaveLength(1);
     const audit = await db.orm.public.AdminAuditLogs.where({ actorId: admin.userId }).all();
     expect(audit.map((a) => a.action).sort()).toEqual(["comment.remove", "report.resolve"]);
@@ -156,13 +222,23 @@ describe("content reports", () => {
     const { instructor, outsider } = await setUp();
     const draft = await createTestCourse({ instructorId: instructor.userId });
     const hidden = await createTestLesson({ courseId: draft.courseId });
-    const approved = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
+    const approved = await createTestCourse({
+      instructorId: instructor.userId,
+      status: "approved",
+    });
     const visible = await createTestLesson({ courseId: approved.courseId });
     const question = await createTestQuestion({ createdById: instructor.userId });
-    await createTestQuiz({ createdById: instructor.userId, kind: "diagnostic", questionIds: [question.questionId] });
+    await createTestQuiz({
+      createdById: instructor.userId,
+      kind: "diagnostic",
+      questionIds: [question.questionId],
+    });
     const header = authHeader(outsider.userId);
     const send = (targetType: string, targetId: number) =>
-      request(app).post("/api/v1/reports").set("Authorization", header).send({ targetType, targetId, reason: "Wrong answer key" });
+      request(app)
+        .post("/api/v1/reports")
+        .set("Authorization", header)
+        .send({ targetType, targetId, reason: "Wrong answer key" });
 
     expect((await send("lesson", visible.lessonId)).status).toBe(201);
     expect((await send("question", question.questionId)).status).toBe(201);

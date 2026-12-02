@@ -1,3 +1,4 @@
+// Skill helpers shared by lessons and questions (skill tags).
 import { db } from "../../prisma/db.ts";
 import { httpError } from "../../shared/http-error.ts";
 

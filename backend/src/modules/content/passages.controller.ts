@@ -1,3 +1,4 @@
+// Reading passages, listening audio and video attached to lessons.
 import type { Request, Response } from "express";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { db } from "../../prisma/db.ts";

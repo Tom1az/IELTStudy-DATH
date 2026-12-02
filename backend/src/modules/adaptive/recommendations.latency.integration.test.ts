@@ -68,7 +68,10 @@ describe("GET /api/v1/recommendations latency", () => {
           .orderBy((r) => r.recommendationId.desc())
           .first();
         if (current) {
-          await db.orm.public.UserSkillMastery.where({ userId: learnerId, skillId: current.skillId }).update({
+          await db.orm.public.UserSkillMastery.where({
+            userId: learnerId,
+            skillId: current.skillId,
+          }).update({
             masteryProb: 0.2 + (i % 7) * 0.08,
           });
         }
@@ -82,7 +85,9 @@ describe("GET /api/v1/recommendations latency", () => {
     times.sort((a, b) => a - b);
     const p50 = times[Math.floor(times.length * 0.5)]!;
     const p95 = times[Math.ceil(times.length * 0.95) - 1]!;
-    console.log(`GET /recommendations over ${ROUNDS} requests: p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`);
+    console.log(
+      `GET /recommendations over ${ROUNDS} requests: p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`,
+    );
     expect(p95).toBeLessThan(P95_LIMIT_MS);
   });
 });

@@ -1,3 +1,4 @@
+// Login tokens (JWT): sign one at login, verify it on every request.
 import jwt from "jsonwebtoken";
 
 // Tokens follow the API contract: HS256, `sub` = the user's id, valid for 1 day, no refresh token

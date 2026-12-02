@@ -1,3 +1,4 @@
+// Instructor grading: the submission queue, one submission, feedback, and my learners.
 import type { Request, Response } from "express";
 import { buildAttemptResult } from "../attempts/attempt-views.ts";
 import { findOwnAttempt } from "../attempts/attempts.service.ts";
@@ -54,4 +55,10 @@ const getMyAttemptFeedback = async (req: Request, res: Response) => {
   });
 };
 
-export default { listMySubmissions, getSubmission, putFeedback, listLearners, getMyAttemptFeedback };
+export default {
+  listMySubmissions,
+  getSubmission,
+  putFeedback,
+  listLearners,
+  getMyAttemptFeedback,
+};

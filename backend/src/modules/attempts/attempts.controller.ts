@@ -1,3 +1,4 @@
+// Taking a quiz: start or resume, autosave, submit, and review an attempt.
 import type { Request, Response } from "express";
 import { db } from "../../prisma/db.ts";
 import { buildAttemptResult, buildAttemptSummaries, toAttempt } from "./attempt-views.ts";
@@ -70,7 +71,8 @@ const putDraftAnswers = async (req: Request, res: Response) => {
   const {
     responses,
     clientSeq,
-  }: { responses: Array<{ questionId: number; answer: Answer }>; clientSeq?: number } = req.value!.body;
+  }: { responses: Array<{ questionId: number; answer: Answer }>; clientSeq?: number } =
+    req.value!.body;
   const { savedAt, stale } = await saveDraftAnswers(attempt, responses, clientSeq);
   return res.status(200).json({
     savedAt,

@@ -79,7 +79,9 @@ export const computeCourseLessonGates = async (userId: number, courseId: number)
     orm.UserSkillMastery.where({ userId }).all(),
   ]);
 
-  const completed = new Set(progressRows.filter((p) => p.status === "completed").map((p) => p.lessonId));
+  const completed = new Set(
+    progressRows.filter((p) => p.status === "completed").map((p) => p.lessonId),
+  );
   const masteryBySkill = new Map(masteryRows.map((m) => [m.skillId, m.masteryProb]));
   const skillsByLesson = new Map<number, Array<{ skillId: number }>>();
   for (const ls of lessonSkills) {

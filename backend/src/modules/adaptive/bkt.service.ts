@@ -1,7 +1,17 @@
+// Bayesian Knowledge Tracing (BKT): how likely a learner is to know each micro-skill.
+//
+// For every skill we keep one number, the mastery P(known), between 0 and 1. Each skill has four
+// parameters (fitted with pyBKT, see bkt-params.ts):
+//   pInit   chance the learner already knows the skill before any evidence
+//   pLearn  chance of learning it from one practice opportunity
+//   pGuess  chance of a right answer without knowing it
+//   pSlip   chance of a wrong answer although knowing it
+//
+// After every submitted attempt, applyAttemptMastery() replays the answers in order and moves the
+// mastery of each skill the question is tagged with. It runs inside the submit transaction
+// (attempts/attempts.service.ts, finishAttempt), so the grade, the answers and the new mastery
+// are saved together or not at all.
 import { and } from "@prisma/orm-postgres/orm-client";
-// Bayesian Knowledge Tracing: updates a learner's per-skill mastery from a submitted attempt.
-// Runs inside the submit transaction (modules/attempts/attempts.service.ts, finishAttempt), under the learner's
-// advisory lock, so the grade, the responses and the mastery change are saved together.
 import { db } from "../../prisma/db.ts";
 import type { Json } from "../questions/questions.service.ts";
 import { DEFAULT_BKT_PARAMS, getBktParams, PROB_MAX, PROB_MIN } from "./bkt-params.ts";
@@ -19,14 +29,20 @@ export type MasteryChange = {
 // What quiz_attempts.mastery_changes stores (docs/ERD.md, "JSONB shapes")
 type StoredChange = { skillId: number; before: number | null; after: number };
 
+// Mastery stays strictly between 0 and 1 (so one answer can always move it), rounded to 4 places
 const clampProb = (p: number): number => {
   const clamped = Math.max(PROB_MIN, Math.min(PROB_MAX, p));
   return Math.round(clamped * 10000) / 10000;
 };
 
-// One BKT step for one answer. `weight` is the question's Q-matrix weight for this skill: the
-// posterior moves only that share of the way from the prior, and the learning transition is
-// scaled the same way. The diagnostic measures without teaching, so it has no transitions.
+// One BKT update for one answer.
+//
+// 1. Bayes' rule: given the answer, how likely is it that the learner knows the skill?
+//      right answer:  P(known | right) = P·(1 − slip) / (P·(1 − slip) + (1 − P)·guess)
+//      wrong answer:  P(known | wrong) = P·slip       / (P·slip       + (1 − P)·(1 − guess))
+// 2. Q-matrix weight: a question tagged 0.5 with this skill moves mastery only half of the way.
+// 3. Learning: practising may teach the skill, P' = P·(1 − forget) + (1 − P)·learn (also weighted).
+//    The placement quiz (diagnostic) only measures, so it skips this step.
 export const computeBktStep = (
   prior: number,
   isCorrect: boolean,
@@ -36,28 +52,23 @@ export const computeBktStep = (
 ): number => {
   const { pLearn, pSlip, pGuess, pForget } = params;
 
-  let posterior: number;
-  if (isCorrect) {
-    const num = prior * (1 - pSlip);
-    const den = num + (1 - prior) * pGuess;
-    posterior = den > 0 ? num / den : prior;
-  } else {
-    const num = prior * pSlip;
-    const den = num + (1 - prior) * (1 - pGuess);
-    posterior = den > 0 ? num / den : prior;
-  }
+  // Step 1: Bayes' rule
+  const likelihoodIfKnown = isCorrect ? 1 - pSlip : pSlip;
+  const likelihoodIfUnknown = isCorrect ? pGuess : 1 - pGuess;
+  const evidence = prior * likelihoodIfKnown + (1 - prior) * likelihoodIfUnknown;
+  const posterior = evidence > 0 ? (prior * likelihoodIfKnown) / evidence : prior;
 
-  const blendedPosterior = prior + weight * (posterior - prior);
-  if (disableTransitions) {
-    return clampProb(blendedPosterior);
-  }
+  // Step 2: only `weight` of the way
+  const weighted = prior + weight * (posterior - prior);
+  if (disableTransitions) return clampProb(weighted);
 
-  const effectiveLearn = pLearn * weight;
-  const effectiveForget = pForget * weight;
-  return clampProb(blendedPosterior * (1 - effectiveForget) + (1 - blendedPosterior) * effectiveLearn);
+  // Step 3: learning (and forgetting) from this practice opportunity
+  const learn = pLearn * weight;
+  const forget = pForget * weight;
+  return clampProb(weighted * (1 - forget) + (1 - weighted) * learn);
 };
 
-// The stored changes with each skill's code and name, for the AttemptResult
+// The stored changes with each skill's code and name, for the attempt result page
 export const describeChanges = async (orm: Orm, stored: Json | null): Promise<MasteryChange[]> => {
   const changes = (Array.isArray(stored) ? stored : []) as unknown as StoredChange[];
   if (changes.length === 0) return [];
@@ -72,138 +83,184 @@ export const describeChanges = async (orm: Orm, stored: Json | null): Promise<Ma
   return result;
 };
 
-// Applies a submitted attempt to the learner's mastery, once (an attempt that already has
-// mastery_changes is returned as stored). The caller holds the learner's lock (lockLearner).
-// - Answers are replayed in the order given; skipped questions count as wrong, after them.
-// - Each answer updates every skill tagged on the question, weighted by the Q-matrix.
-// - Diagnostic (cold start): no learning transitions, and every skill the diagnostic didn't
-//   measure starts at the average of its category's measured skills (or its pInit).
-// - An attempt without any answer (closed by the time limit) is no evidence: nothing changes.
-export const applyAttemptMastery = async (orm: Orm, attemptId: number): Promise<MasteryChange[]> => {
+type SkillRow = { skillId: number; skillCode: string; name: string; category: string };
+type ExistingMastery = { masteryProb: number; observations: number };
+type Observation = { questionId: number; isCorrect: boolean };
+// One skill while an attempt is being replayed
+type SkillState = { before: number | null; current: number; observations: number };
+
+// The Q-matrix rows of some questions: questionId -> [{ skillId, weight }]. A question's weights
+// normally add up to 1; if they add up to more, they are scaled down so they do.
+const loadQMatrix = async (orm: Orm, questionIds: number[]) => {
+  const rows = await orm.QuestionSkills.where((qs) => qs.questionId.in(questionIds))
+    .orderBy((qs) => qs.skillId.asc())
+    .all();
+  const matrix = new Map<number, Array<{ skillId: number; weight: number }>>();
+  for (const row of rows) {
+    const list = matrix.get(row.questionId) ?? [];
+    list.push({ skillId: row.skillId, weight: row.weight });
+    matrix.set(row.questionId, list);
+  }
+  for (const [questionId, list] of matrix) {
+    const sum = list.reduce((acc, item) => acc + item.weight, 0);
+    if (sum > 1)
+      matrix.set(
+        questionId,
+        list.map((item) => ({ ...item, weight: item.weight / sum })),
+      );
+  }
+  return matrix;
+};
+
+// The answers in the order the learner gave them, then every skipped question as a wrong answer
+const observationsOf = (
+  responses: Array<{ questionId: number; isCorrect: boolean }>,
+  questionIds: number[],
+): Observation[] => {
+  const observations = responses.map((r) => ({ questionId: r.questionId, isCorrect: r.isCorrect }));
+  const answered = new Set(responses.map((r) => r.questionId));
+  for (const questionId of questionIds) {
+    if (!answered.has(questionId)) observations.push({ questionId, isCorrect: false });
+  }
+  return observations;
+};
+
+// Runs one BKT step per (answer, tagged skill). A skill starts from the learner's saved mastery,
+// or from its pInit the first time it is measured.
+const replayAnswers = (
+  observations: Observation[],
+  qMatrix: Map<number, Array<{ skillId: number; weight: number }>>,
+  skillById: Map<number, SkillRow>,
+  existing: Map<number, ExistingMastery>,
+  isDiagnostic: boolean,
+) => {
+  const states = new Map<number, SkillState>();
+  for (const answer of observations) {
+    for (const tag of qMatrix.get(answer.questionId) ?? []) {
+      const skill = skillById.get(tag.skillId);
+      if (!skill) continue;
+      const params = getBktParams(skill.skillCode);
+
+      let state = states.get(tag.skillId);
+      if (!state) {
+        const saved = existing.get(tag.skillId);
+        state = saved
+          ? {
+              before: saved.masteryProb,
+              current: saved.masteryProb,
+              observations: saved.observations,
+            }
+          : { before: null, current: params.pInit, observations: 0 };
+        states.set(tag.skillId, state);
+      }
+      state.current = computeBktStep(
+        state.current,
+        answer.isCorrect,
+        tag.weight,
+        params,
+        isDiagnostic,
+      );
+      state.observations += 1;
+    }
+  }
+  return states;
+};
+
+// Cold start (placement quiz only): a skill the diagnostic didn't measure, and that has no mastery
+// yet, starts at the average of the measured skills in its category (or at its pInit).
+const fillUnmeasuredSkills = (
+  states: Map<number, SkillState>,
+  allSkills: SkillRow[],
+  skillById: Map<number, SkillRow>,
+  existing: Map<number, ExistingMastery>,
+) => {
+  const byCategory = new Map<string, { sum: number; n: number }>();
+  for (const [skillId, state] of states) {
+    const category = skillById.get(skillId)!.category;
+    const entry = byCategory.get(category) ?? { sum: 0, n: 0 };
+    entry.sum += state.current;
+    entry.n += 1;
+    byCategory.set(category, entry);
+  }
+  for (const skill of allSkills) {
+    if (states.has(skill.skillId) || existing.has(skill.skillId)) continue;
+    const average = byCategory.get(skill.category);
+    states.set(skill.skillId, {
+      before: null,
+      current:
+        average && average.n > 0
+          ? clampProb(average.sum / average.n)
+          : getBktParams(skill.skillCode).pInit,
+      observations: 1,
+    });
+  }
+};
+
+// Applies a submitted attempt to the learner's mastery, once: an attempt that already has
+// mastery_changes returns them as stored. The caller holds the learner's lock (learner-lock.ts).
+// An attempt without any answer (closed by the time limit) is no evidence, so nothing changes.
+export const applyAttemptMastery = async (
+  orm: Orm,
+  attemptId: number,
+): Promise<MasteryChange[]> => {
+  // 1. The attempt, its quiz and its answers
   const attempt = await orm.QuizAttempts.first({ attemptId });
   if (!attempt || attempt.completedAt === null) return [];
   if (Array.isArray(attempt.masteryChanges) && attempt.masteryChanges.length > 0) {
     return describeChanges(orm, attempt.masteryChanges);
   }
-
   const quiz = await orm.Quizzes.first({ quizId: attempt.quizId });
   if (!quiz) return [];
-  const isDiagnostic = quiz.kind === "diagnostic";
-
   const responses = await orm.QuestionResponses.where({ attemptId })
     .orderBy((r) => r.attemptOrder.asc())
     .all();
   if (responses.length === 0) return [];
-
-  const quizLinks = await orm.QuizQuestions.where({ quizId: quiz.quizId })
+  const quizQuestions = await orm.QuizQuestions.where({ quizId: quiz.quizId })
     .orderBy((qq) => qq.orderIndex.asc())
     .all();
-  const questionIds = quizLinks.map((l) => l.questionId);
+  const questionIds = quizQuestions.map((qq) => qq.questionId);
   if (questionIds.length === 0) return [];
 
-  const [allSkills, qSkills, existingRows] = await Promise.all([
+  // 2. The skills, the Q-matrix of these questions and the learner's current mastery
+  const [allSkills, qMatrix, existingRows] = await Promise.all([
     orm.Skills.orderBy((s) => s.skillId.asc()).all(),
-    orm.QuestionSkills.where((qs) => qs.questionId.in(questionIds))
-      .orderBy((qs) => qs.skillId.asc())
-      .all(),
+    loadQMatrix(orm, questionIds),
     orm.UserSkillMastery.where({ userId: attempt.userId }).all(),
   ]);
   const skillById = new Map(allSkills.map((s) => [s.skillId, s]));
-  const existingBySkill = new Map(existingRows.map((r) => [r.skillId, r]));
+  const existing = new Map(existingRows.map((r) => [r.skillId, r]));
 
-  // Q-matrix rows; weights normally add up to 1, and are rescaled if they add up to more
-  const weightsByQuestion = new Map<number, Array<{ skillId: number; weight: number }>>();
-  for (const qs of qSkills) {
-    const list = weightsByQuestion.get(qs.questionId) ?? [];
-    list.push({ skillId: qs.skillId, weight: qs.weight });
-    weightsByQuestion.set(qs.questionId, list);
-  }
-  for (const [questionId, list] of weightsByQuestion) {
-    const sum = list.reduce((acc, item) => acc + item.weight, 0);
-    if (sum > 1) {
-      weightsByQuestion.set(questionId, list.map((item) => ({ ...item, weight: item.weight / sum })));
-    }
-  }
+  // 3. Replay the answers through BKT
+  const isDiagnostic = quiz.kind === "diagnostic";
+  const states = replayAnswers(
+    observationsOf(responses, questionIds),
+    qMatrix,
+    skillById,
+    existing,
+    isDiagnostic,
+  );
 
-  const observations: Array<{ questionId: number; isCorrect: boolean }> = responses.map((r) => ({
-    questionId: r.questionId,
-    isCorrect: r.isCorrect,
-  }));
-  const answered = new Set(responses.map((r) => r.questionId));
-  for (const questionId of questionIds) {
-    if (!answered.has(questionId)) observations.push({ questionId, isCorrect: false });
-  }
+  // 4. Placement quiz: give every unmeasured skill a starting value
+  if (isDiagnostic) fillUnmeasuredSkills(states, allSkills, skillById, existing);
 
-  const current = new Map<number, number>();
-  const count = new Map<number, number>();
-  const before = new Map<number, number | null>();
-  const touched = new Set<number>();
-
-  for (const obs of observations) {
-    for (const tag of weightsByQuestion.get(obs.questionId) ?? []) {
-      const skill = skillById.get(tag.skillId);
-      if (!skill) continue;
-      const params = getBktParams(skill.skillCode);
-      if (!touched.has(tag.skillId)) {
-        touched.add(tag.skillId);
-        const existing = existingBySkill.get(tag.skillId);
-        before.set(tag.skillId, existing ? existing.masteryProb : null);
-        current.set(tag.skillId, existing ? existing.masteryProb : params.pInit);
-        count.set(tag.skillId, existing ? existing.observations : 0);
-      }
-      current.set(
-        tag.skillId,
-        computeBktStep(current.get(tag.skillId)!, obs.isCorrect, tag.weight, params, isDiagnostic),
-      );
-      count.set(tag.skillId, count.get(tag.skillId)! + 1);
-    }
-  }
-
-  if (isDiagnostic) {
-    const byCategory = new Map<string, { sum: number; n: number }>();
-    for (const skillId of touched) {
-      const skill = skillById.get(skillId)!;
-      const entry = byCategory.get(skill.category) ?? { sum: 0, n: 0 };
-      entry.sum += current.get(skillId)!;
-      entry.n += 1;
-      byCategory.set(skill.category, entry);
-    }
-    for (const skill of allSkills) {
-      if (touched.has(skill.skillId) || existingBySkill.has(skill.skillId)) continue;
-      const avg = byCategory.get(skill.category);
-      touched.add(skill.skillId);
-      before.set(skill.skillId, null);
-      current.set(
-        skill.skillId,
-        avg && avg.n > 0 ? clampProb(avg.sum / avg.n) : getBktParams(skill.skillCode).pInit,
-      );
-      count.set(skill.skillId, 1);
-    }
-  }
-
-  const skillIds = Array.from(touched).sort((a, b) => a - b);
+  // 5. Save the new mastery, and the before/after per skill for the result page
+  const skillIds = Array.from(states.keys()).sort((a, b) => a - b);
   for (const skillId of skillIds) {
-    const masteryProb = current.get(skillId) ?? DEFAULT_BKT_PARAMS.pInit;
-    const observationsCount = count.get(skillId) ?? 1;
-    if (existingBySkill.has(skillId)) {
-      await orm.UserSkillMastery.where({ userId: attempt.userId, skillId }).update({
-        masteryProb,
-        observations: observationsCount,
-      });
+    const state = states.get(skillId)!;
+    const values = {
+      masteryProb: state.current ?? DEFAULT_BKT_PARAMS.pInit,
+      observations: state.observations,
+    };
+    if (existing.has(skillId)) {
+      await orm.UserSkillMastery.where({ userId: attempt.userId, skillId }).update(values);
     } else {
-      await orm.UserSkillMastery.create({
-        userId: attempt.userId,
-        skillId,
-        masteryProb,
-        observations: observationsCount,
-      });
+      await orm.UserSkillMastery.create({ userId: attempt.userId, skillId, ...values });
     }
   }
-
   const stored: StoredChange[] = skillIds.map((skillId) => ({
     skillId,
-    before: before.get(skillId) ?? null,
-    after: current.get(skillId)!,
+    before: states.get(skillId)!.before,
+    after: states.get(skillId)!.current,
   }));
   await orm.QuizAttempts.where({ attemptId }).update({ masteryChanges: stored as unknown as Json });
 
@@ -244,7 +301,9 @@ export const getMasteryHistory = async (userId: number, skillId?: number) => {
 
   const points = [];
   for (const attempt of attempts) {
-    const changes = (Array.isArray(attempt.masteryChanges) ? attempt.masteryChanges : []) as unknown as StoredChange[];
+    const changes = (Array.isArray(attempt.masteryChanges)
+      ? attempt.masteryChanges
+      : []) as unknown as StoredChange[];
     for (const change of changes) {
       if (skillId !== undefined && change.skillId !== skillId) continue;
       points.push({

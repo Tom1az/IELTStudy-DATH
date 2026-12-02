@@ -24,8 +24,12 @@ describe("POST /api/v1/auth/forgot-password", () => {
   it("answers the same 200 for a known and an unknown email, and only mails the known one", async () => {
     const { user } = await createTestUser({ email: "known@test.dev" });
 
-    const known = await request(app).post("/api/v1/auth/forgot-password").send({ email: "KNOWN@test.dev" });
-    const unknown = await request(app).post("/api/v1/auth/forgot-password").send({ email: "nobody@test.dev" });
+    const known = await request(app)
+      .post("/api/v1/auth/forgot-password")
+      .send({ email: "KNOWN@test.dev" });
+    const unknown = await request(app)
+      .post("/api/v1/auth/forgot-password")
+      .send({ email: "nobody@test.dev" });
     await flush();
 
     expect(known.status).toBe(200);
@@ -83,7 +87,9 @@ describe("POST /api/v1/auth/reset-password", () => {
 
     const stale = await request(app).get("/api/v1/me").set("Authorization", oldHeader);
     expect(stale.status).toBe(401);
-    const fresh = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${newLogin.body.token}`);
+    const fresh = await request(app)
+      .get("/api/v1/me")
+      .set("Authorization", `Bearer ${newLogin.body.token}`);
     expect(fresh.status).toBe(200);
 
     // The same link can't be used twice
@@ -111,7 +117,9 @@ describe("POST /api/v1/auth/reset-password", () => {
       .post("/api/v1/auth/login")
       .send({ email: "same@test.dev", password: "brand-new-password" });
     expect(login.status).toBe(200);
-    const fresh = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${login.body.token}`);
+    const fresh = await request(app)
+      .get("/api/v1/me")
+      .set("Authorization", `Bearer ${login.body.token}`);
     expect(fresh.status).toBe(200);
   });
 

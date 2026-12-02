@@ -37,7 +37,8 @@ const limitsOff = () =>
 // guessing one account's password from one address is still limited.
 const keyOf = (withEmail: boolean) => (req: Request) => {
   const ip = ipKeyGenerator(req.ip ?? "unknown");
-  const email = withEmail && typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const email =
+    withEmail && typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   return email ? `${ip}|${email}` : ip;
 };
 

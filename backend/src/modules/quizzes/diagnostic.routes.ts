@@ -1,3 +1,4 @@
+// GET /api/v1/diagnostic: the 30-question placement quiz.
 import express from "express";
 import { authenticate, authorize } from "../../shared/middlewares/auth.ts";
 

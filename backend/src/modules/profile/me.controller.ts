@@ -1,3 +1,4 @@
+// The logged-in user's own profile and enrolments.
 import type { Request, Response } from "express";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { db } from "../../prisma/db.ts";

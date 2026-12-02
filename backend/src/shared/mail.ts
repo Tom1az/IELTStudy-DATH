@@ -24,8 +24,10 @@ export const sendMail = async (mail: Mail) => {
   const apiKey = process.env.MAIL_API_KEY?.trim();
   const from = process.env.MAIL_FROM?.trim();
   if (!apiKey || !from) {
-    console.log(`[mail] MAIL_API_KEY or MAIL_FROM is not set, so not sending. To: ${mail.to}\n` +
-      `Subject: ${mail.subject}\n${mail.text}`);
+    console.log(
+      `[mail] MAIL_API_KEY or MAIL_FROM is not set, so not sending. To: ${mail.to}\n` +
+        `Subject: ${mail.subject}\n${mail.text}`,
+    );
     return;
   }
 
@@ -47,5 +49,4 @@ export const sendMail = async (mail: Mail) => {
   }
 };
 
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);

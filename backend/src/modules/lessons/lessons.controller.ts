@@ -1,3 +1,5 @@
+// Lessons: authoring (owner only), opening one (learners: enrolled and unlocked, see
+// adaptive/gating.service.ts), and marking progress.
 import type { Request, Response } from "express";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { and } from "@prisma/orm-postgres/orm-client";

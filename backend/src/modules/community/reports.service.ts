@@ -31,10 +31,15 @@ type ReportRow = {
   createdAt: Temporal.Instant;
 };
 
-const preview = (text: string, max = 160) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const preview = (text: string, max = 160) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
 // 404 unless the target exists and the reporter can see it
-const assertReportable = async (user: PublicUser, targetType: ReportTargetType, targetId: number) => {
+const assertReportable = async (
+  user: PublicUser,
+  targetType: ReportTargetType,
+  targetId: number,
+) => {
   if (targetType === "comment") {
     const comment = await orm.LessonComments.first({ commentId: targetId });
     if (!comment || comment.deletedAt !== null) throw httpError(404, "Comment not found");
@@ -51,7 +56,9 @@ const assertReportable = async (user: PublicUser, targetType: ReportTargetType, 
   if (user.role === "admin") return;
   const links = await orm.QuizQuestions.where({ questionId: targetId }).all();
   const quizzes =
-    links.length > 0 ? await orm.Quizzes.where((q) => q.quizId.in(links.map((l) => l.quizId))).all() : [];
+    links.length > 0
+      ? await orm.Quizzes.where((q) => q.quizId.in(links.map((l) => l.quizId))).all()
+      : [];
   if (quizzes.some((q) => q.kind === "diagnostic") || question.createdById === user.userId) return;
   for (const quiz of quizzes) {
     if (quiz.lessonId === null) continue;
@@ -65,21 +72,30 @@ const assertReportable = async (user: PublicUser, targetType: ReportTargetType, 
 // The report rows in the contract's shape, with what each one points at
 const buildReports = async (rows: ReportRow[]) => {
   if (rows.length === 0) return [];
-  const ids = (type: ReportTargetType) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);
+  const ids = (type: ReportTargetType) =>
+    rows.filter((r) => r.targetType === type).map((r) => r.targetId);
   const [comments, lessons, questions] = await Promise.all([
-    ids("comment").length > 0 ? orm.LessonComments.where((c) => c.commentId.in(ids("comment"))).all() : [],
+    ids("comment").length > 0
+      ? orm.LessonComments.where((c) => c.commentId.in(ids("comment"))).all()
+      : [],
     ids("lesson").length > 0 ? orm.Lessons.where((l) => l.lessonId.in(ids("lesson"))).all() : [],
-    ids("question").length > 0 ? orm.Questions.where((q) => q.questionId.in(ids("question"))).all() : [],
+    ids("question").length > 0
+      ? orm.Questions.where((q) => q.questionId.in(ids("question"))).all()
+      : [],
   ]);
   const commentLessonIds = comments.map((c) => c.lessonId);
   const moreLessons =
-    commentLessonIds.length > 0 ? await orm.Lessons.where((l) => l.lessonId.in(commentLessonIds)).all() : [];
+    commentLessonIds.length > 0
+      ? await orm.Lessons.where((l) => l.lessonId.in(commentLessonIds)).all()
+      : [];
   const lessonById = new Map([...lessons, ...moreLessons].map((l) => [l.lessonId, l]));
   const commentById = new Map(comments.map((c) => [c.commentId, c]));
   const questionById = new Map(questions.map((q) => [q.questionId, q]));
 
   const userIds = [
-    ...new Set(rows.flatMap((r) => [r.reporterId, r.handledById]).filter((id): id is number => id !== null)),
+    ...new Set(
+      rows.flatMap((r) => [r.reporterId, r.handledById]).filter((id): id is number => id !== null),
+    ),
   ];
   const users = userIds.length > 0 ? await orm.Users.where((u) => u.userId.in(userIds)).all() : [];
   const userRef = (id: number | null) => {
@@ -88,7 +104,12 @@ const buildReports = async (rows: ReportRow[]) => {
   };
 
   return rows.map((row) => {
-    let target: { preview: string | null; lessonId: number | null; courseId: number | null; removed: boolean };
+    let target: {
+      preview: string | null;
+      lessonId: number | null;
+      courseId: number | null;
+      removed: boolean;
+    };
     if (row.targetType === "comment") {
       const comment = commentById.get(row.targetId);
       const lesson = comment ? lessonById.get(comment.lessonId) : undefined;
@@ -100,10 +121,20 @@ const buildReports = async (rows: ReportRow[]) => {
       };
     } else if (row.targetType === "lesson") {
       const lesson = lessonById.get(row.targetId);
-      target = { preview: lesson?.title ?? null, lessonId: lesson?.lessonId ?? null, courseId: lesson?.courseId ?? null, removed: !lesson };
+      target = {
+        preview: lesson?.title ?? null,
+        lessonId: lesson?.lessonId ?? null,
+        courseId: lesson?.courseId ?? null,
+        removed: !lesson,
+      };
     } else {
       const question = questionById.get(row.targetId);
-      target = { preview: question ? preview(question.questionText) : null, lessonId: null, courseId: null, removed: !question };
+      target = {
+        preview: question ? preview(question.questionText) : null,
+        lessonId: null,
+        courseId: null,
+        removed: !question,
+      };
     }
     return {
       reportId: row.reportId,
@@ -202,12 +233,20 @@ export const handleReport = async (
       targetType: "report",
       targetId: reportId,
       summary: `${input.status === "resolved" ? "Resolved" : "Dismissed"} a report on ${report.targetType} #${report.targetId}`,
-      details: { targetType: report.targetType, targetId: report.targetId, note: input.note ?? null, removedComment: !!input.removeComment },
+      details: {
+        targetType: report.targetType,
+        targetId: report.targetId,
+        note: input.note ?? null,
+        removedComment: !!input.removeComment,
+      },
     });
     if (report.reporterId !== null) {
       await notify(txOrm, report.reporterId, {
         type: "report.handled",
-        title: input.status === "resolved" ? "Thanks: your report was acted on" : "Your report was reviewed",
+        title:
+          input.status === "resolved"
+            ? "Thanks: your report was acted on"
+            : "Your report was reviewed",
         body: input.note ?? null,
         link: null,
       });

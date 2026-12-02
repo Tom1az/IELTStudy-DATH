@@ -1,3 +1,4 @@
+// Lesson comments and content reports (the admin side of reports is in admin.routes.ts).
 import type { Request, Response } from "express";
 import { createComment, listComments, removeComment, updateComment } from "./comments.service.ts";
 import { createReport, handleReport, listReports } from "./reports.service.ts";
@@ -42,7 +43,8 @@ const postReport = async (req: Request, res: Response) => {
 };
 
 const getReports = async (req: Request, res: Response) => {
-  const query: { status?: ReportStatus; targetType?: ReportTargetType } & PageQuery = req.value!.query;
+  const query: { status?: ReportStatus; targetType?: ReportTargetType } & PageQuery =
+    req.value!.query;
   return res.status(200).json({ ...(await listReports(query)), message: "Reports" });
 };
 

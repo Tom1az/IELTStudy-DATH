@@ -252,7 +252,11 @@ export const closeAttemptIfTimeIsUp = async (attempt: OpenAttempt) => {
   const closed = await finishAttempt(
     attempt,
     graded,
-    { completedAt: Temporal.Instant.fromEpochMilliseconds(deadlineMs), totalScore, maxScore: questions.length },
+    {
+      completedAt: Temporal.Instant.fromEpochMilliseconds(deadlineMs),
+      totalScore,
+      maxScore: questions.length,
+    },
     // The time limit is the quiz's deadline: tell the learner it was closed and graded for them
     (txOrm) =>
       notify(txOrm, attempt.userId, {

@@ -1,3 +1,4 @@
+// The user as the API returns it: never the password hash.
 export type UserRole = "learner" | "instructor" | "admin";
 
 // The `User` shape from the API contract. It never includes `hashedPass`.

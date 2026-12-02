@@ -36,7 +36,8 @@ type NotificationRow = {
 };
 
 // Titles go into VARCHAR(255): a long course title must not make the whole change fail
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
 // `orm` is `tx.orm.public` inside a transaction (or `db.orm.public` outside one)
 export const notify = async (orm: Orm, userId: number, input: NotificationInput) => {

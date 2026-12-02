@@ -44,7 +44,8 @@ export const loadCoreProgress = async (courseIds: number[], userIds?: number[]) 
   }
 
   const totalCoreLessons = (courseId: number) => coreCount.get(courseId) ?? 0;
-  const completedLessons = (userId: number, courseId: number) => done.get(`${userId}:${courseId}`) ?? 0;
+  const completedLessons = (userId: number, courseId: number) =>
+    done.get(`${userId}:${courseId}`) ?? 0;
   return {
     totalCoreLessons,
     completedLessons,

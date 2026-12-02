@@ -1,3 +1,4 @@
+// authenticate: who is calling (from the Bearer token). authorize: is their role allowed.
 import type { NextFunction, Request, Response } from "express";
 import { db } from "../../prisma/db.ts";
 import { httpError } from "../http-error.ts";

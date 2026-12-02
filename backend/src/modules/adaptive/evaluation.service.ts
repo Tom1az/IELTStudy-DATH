@@ -26,7 +26,10 @@ export const getEvaluation = async (seed: number, learners: number) => {
   }
 
   const gain = percentChange(results.hybrid.normalizedGain, results.sequential.normalizedGain);
-  const timeChange = percentChange(results.hybrid.censoredTimeMinutes, results.sequential.censoredTimeMinutes);
+  const timeChange = percentChange(
+    results.hybrid.censoredTimeMinutes,
+    results.sequential.censoredTimeMinutes,
+  );
 
   return {
     simulation: {
@@ -80,7 +83,8 @@ const getLiveRecommendationStats = async () => {
     recommendationsServed: rows.length,
     batches: batches.size,
     clicked,
-    clickThroughRatePercent: rows.length === 0 ? null : Math.round((clicked / rows.length) * 1000) / 10,
+    clickThroughRatePercent:
+      rows.length === 0 ? null : Math.round((clicked / rows.length) * 1000) / 10,
     // Over batches with at least one click
     mrr: clickedBatches === 0 ? null : Math.round((reciprocalSum / clickedBatches) * 1000) / 1000,
   };

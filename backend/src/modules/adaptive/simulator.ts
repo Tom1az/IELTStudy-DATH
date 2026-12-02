@@ -1,3 +1,7 @@
+// The simulated A/B evaluation of the recommender (npm run eval, and GET /admin/evaluation):
+// simulated learners study for a fixed number of steps under three strategies, the BKT
+// recommender (hybrid), a sequential curriculum and a popularity baseline, and we compare
+// learning gain, Precision@3, MRR and time. Results and limits: docs/EVALUATION.md.
 import { pathToFileURL } from "node:url";
 import { FITTED_SKILL_CODES, getBktParams, MASTERY_THRESHOLD } from "./bkt-params.ts";
 import { computeBktStep } from "./bkt.service.ts";
@@ -39,7 +43,7 @@ export const runSimulation = (seed = 42, numLearners = 200, maxSteps = 40) => {
       skillIdx,
       secondarySkillIdx,
       durationMinutes: isRemedial ? 10 : 20,
-      gainFactor: isRemedial ? 0.30 : 0.22,
+      gainFactor: isRemedial ? 0.3 : 0.22,
       popularity: rng(),
     });
   }
@@ -55,9 +59,27 @@ export const runSimulation = (seed = 42, numLearners = 200, maxSteps = 40) => {
       reachedMasteryRate: number;
     }
   > = {
-    hybrid: { normalizedGain: 0, precisionAt3: 0, mrr: 0, censoredTimeMinutes: 0, reachedMasteryRate: 0 },
-    sequential: { normalizedGain: 0, precisionAt3: 0, mrr: 0, censoredTimeMinutes: 0, reachedMasteryRate: 0 },
-    popularity: { normalizedGain: 0, precisionAt3: 0, mrr: 0, censoredTimeMinutes: 0, reachedMasteryRate: 0 },
+    hybrid: {
+      normalizedGain: 0,
+      precisionAt3: 0,
+      mrr: 0,
+      censoredTimeMinutes: 0,
+      reachedMasteryRate: 0,
+    },
+    sequential: {
+      normalizedGain: 0,
+      precisionAt3: 0,
+      mrr: 0,
+      censoredTimeMinutes: 0,
+      reachedMasteryRate: 0,
+    },
+    popularity: {
+      normalizedGain: 0,
+      precisionAt3: 0,
+      mrr: 0,
+      censoredTimeMinutes: 0,
+      reachedMasteryRate: 0,
+    },
   };
 
   for (const strategy of strategies) {

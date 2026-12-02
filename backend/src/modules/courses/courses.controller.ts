@@ -1,3 +1,5 @@
+// Courses: the catalog, instructor authoring, the review flow (draft → pending_review →
+// approved | rejected → archived) and learner enrolment. Access rules are in courses.service.ts.
 import type { Request, Response } from "express";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { and, or } from "@prisma/orm-postgres/orm-client";

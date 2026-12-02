@@ -1,3 +1,4 @@
+// GET/PATCH /me/notifications: my notifications (routes in me.routes.ts).
 import type { Request, Response } from "express";
 import { listNotifications, markAllRead, markRead } from "./notifications.service.ts";
 import type { PageQuery } from "../../shared/pagination.ts";

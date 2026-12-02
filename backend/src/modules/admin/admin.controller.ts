@@ -1,3 +1,5 @@
+// Admin endpoints: list and change users, the audit log, usage statistics and the recommender
+// evaluation. The course review queue reuses courses.controller.ts.
 import type { Request, Response } from "express";
 import { or } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";

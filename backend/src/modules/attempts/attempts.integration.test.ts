@@ -587,7 +587,9 @@ describe("quiz time limit", () => {
     await startedAgo(attemptId, 600);
     const row = (await db.orm.public.QuizAttempts.first({ attemptId }))!;
     const at = (seconds: number) =>
-      Temporal.Instant.fromEpochMilliseconds(row.startedAt.epochMilliseconds + seconds * 1000).toString();
+      Temporal.Instant.fromEpochMilliseconds(
+        row.startedAt.epochMilliseconds + seconds * 1000,
+      ).toString();
     // tfng was answered (correctly) 20 s in; the choice question 200 s in, long after the deadline
     await db.orm.public.QuizAttempts.where({ attemptId }).update({
       draftAnswers: {
@@ -636,13 +638,17 @@ describe("autosave (PUT / GET /api/v1/attempts/:attemptId/answers)", () => {
       .set("Authorization", authHeader(userId))
       .send({ responses, remainingSeconds: 123 });
   const load = (attemptId: number, userId: number) =>
-    request(app).get(`/api/v1/attempts/${attemptId}/answers`).set("Authorization", authHeader(userId));
+    request(app)
+      .get(`/api/v1/attempts/${attemptId}/answers`)
+      .set("Authorization", authHeader(userId));
 
   it("saves the answers, keeps an unchanged answer's savedAt, and reads them back", async () => {
     const { quiz, learner, tfng, choice } = await setUp();
     const attemptId = await startAttempt(quiz.quizId, learner.userId);
 
-    const first = await save(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "true" }]);
+    const first = await save(attemptId, learner.userId, [
+      { questionId: tfng.questionId, answer: "true" },
+    ]);
     expect(first.status).toBe(200);
     expect(first.body.savedAt).toBeTruthy();
     const before = await load(attemptId, learner.userId);
@@ -681,11 +687,15 @@ describe("autosave (PUT / GET /api/v1/attempts/:attemptId/answers)", () => {
     const { user: other } = await createTestUser();
     const attemptId = await startAttempt(quiz.quizId, learner.userId);
 
-    expect((await save(attemptId, learner.userId, [{ questionId: 9999, answer: "x" }])).status).toBe(400);
+    expect(
+      (await save(attemptId, learner.userId, [{ questionId: 9999, answer: "x" }])).status,
+    ).toBe(400);
     expect((await save(attemptId, other.userId, [])).status).toBe(403);
 
     await submit(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "true" }]);
-    const late = await save(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "false" }]);
+    const late = await save(attemptId, learner.userId, [
+      { questionId: tfng.questionId, answer: "false" },
+    ]);
     expect(late.status).toBe(409);
   });
 
@@ -699,20 +709,35 @@ describe("autosave (PUT / GET /api/v1/attempts/:attemptId/answers)", () => {
     const { quiz, learner, tfng, choice } = await setUp();
     const attemptId = await startAttempt(quiz.quizId, learner.userId);
 
-    const newer = await saveSeq(attemptId, learner.userId, [
-      { questionId: tfng.questionId, answer: "false" },
-      { questionId: choice.questionId, answer: "B" },
-    ], 2);
+    const newer = await saveSeq(
+      attemptId,
+      learner.userId,
+      [
+        { questionId: tfng.questionId, answer: "false" },
+        { questionId: choice.questionId, answer: "B" },
+      ],
+      2,
+    );
     expect(newer.status).toBe(200);
     expect(newer.body.stale).toBe(false);
 
-    const older = await saveSeq(attemptId, learner.userId, [{ questionId: tfng.questionId, answer: "true" }], 1);
+    const older = await saveSeq(
+      attemptId,
+      learner.userId,
+      [{ questionId: tfng.questionId, answer: "true" }],
+      1,
+    );
     expect(older.status).toBe(200);
     expect(older.body.stale).toBe(true);
     expect(older.body.savedAt).toBe(newer.body.savedAt);
 
     const after = await load(attemptId, learner.userId);
-    expect(after.body.responses.map((r: { questionId: number; answer: unknown }) => [r.questionId, r.answer])).toEqual([
+    expect(
+      after.body.responses.map((r: { questionId: number; answer: unknown }) => [
+        r.questionId,
+        r.answer,
+      ]),
+    ).toEqual([
       [tfng.questionId, "false"],
       [choice.questionId, "B"],
     ]);

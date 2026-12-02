@@ -1,9 +1,11 @@
+// /api/v1/attempts/*. Starting an attempt is POST /quizzes/:quizId/attempts (quizzes.routes.ts).
 import express from "express";
 import { authenticate, authorize } from "../../shared/middlewares/auth.ts";
-import { validateBody, validateParams, schemas } from "../../shared/validator.ts";
+import { idSchema, validateBody, validateParams } from "../../shared/validator.ts";
 
 import attemptsController from "./attempts.controller.ts";
 import gradingController from "../grading/grading.controller.ts";
+import { draftAnswersSchema, submitAttemptSchema } from "./attempts.schemas.ts";
 
 const router = express.Router();
 
@@ -11,7 +13,7 @@ const router = express.Router();
 // Starting an attempt is POST /quizzes/{quizId}/attempts (modules/quizzes/quizzes.routes.ts).
 router.use(authenticate);
 
-const attemptId = validateParams(schemas.idSchema, "attemptId");
+const attemptId = validateParams(idSchema, "attemptId");
 
 router.get("/:attemptId", authorize("learner", "admin"), attemptId, attemptsController.getAttempt);
 
@@ -19,7 +21,7 @@ router.post(
   "/:attemptId/submit",
   authorize("learner"),
   attemptId,
-  validateBody(schemas.submitAttemptSchema),
+  validateBody(submitAttemptSchema),
   attemptsController.submitMyAttempt,
 );
 
@@ -30,7 +32,7 @@ router
   .put(
     authorize("learner"),
     attemptId,
-    validateBody(schemas.draftAnswersSchema),
+    validateBody(draftAnswersSchema),
     attemptsController.putDraftAnswers,
   );
 

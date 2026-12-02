@@ -1,9 +1,11 @@
+// /api/v1/quizzes/*
 import express from "express";
 import { authenticate, authorize } from "../../shared/middlewares/auth.ts";
-import { validateBody, validateParams, schemas } from "../../shared/validator.ts";
+import { idSchema, validateBody, validateParams } from "../../shared/validator.ts";
 
 import attemptsController from "../attempts/attempts.controller.ts";
 import quizzesController from "./quizzes.controller.ts";
+import { quizInputSchema, quizUpdateSchema } from "./quizzes.schemas.ts";
 
 const router = express.Router();
 
@@ -11,12 +13,12 @@ const router = express.Router();
 // Only instructors and admins write them; ownership is checked in the controller.
 router.use(authenticate);
 
-const quizId = validateParams(schemas.idSchema, "quizId");
+const quizId = validateParams(idSchema, "quizId");
 
 router.post(
   "/",
   authorize("instructor", "admin"),
-  validateBody(schemas.quizInputSchema),
+  validateBody(quizInputSchema),
   quizzesController.createQuiz,
 );
 
@@ -26,7 +28,7 @@ router
   .patch(
     authorize("instructor", "admin"),
     quizId,
-    validateBody(schemas.quizUpdateSchema),
+    validateBody(quizUpdateSchema),
     quizzesController.updateQuiz,
   )
   .delete(authorize("instructor", "admin"), quizId, quizzesController.deleteQuiz);

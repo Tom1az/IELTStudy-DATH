@@ -41,7 +41,9 @@ const namesOf = async (userIds: number[]) => {
 const loadMyQuizzes = async (instructorId: number) => {
   const courses = await orm.Courses.where({ instructorId }).all();
   if (courses.length === 0) return { courses, lessons: [], quizzes: [] };
-  const lessons = await orm.Lessons.where((l) => l.courseId.in(courses.map((c) => c.courseId))).all();
+  const lessons = await orm.Lessons.where((l) =>
+    l.courseId.in(courses.map((c) => c.courseId)),
+  ).all();
   const quizzes =
     lessons.length > 0
       ? await orm.Quizzes.where((q) => q.lessonId.in(lessons.map((l) => l.lessonId))).all()
@@ -135,7 +137,10 @@ export const saveFeedback = async (
 ) => {
   const { attempt, submission } = await findMySubmission(instructor.userId, attemptId);
   if (input.totalScore !== null && input.totalScore > attempt.maxScore) {
-    throw httpError(400, `totalScore can't be more than the attempt's maxScore (${attempt.maxScore})`);
+    throw httpError(
+      400,
+      `totalScore can't be more than the attempt's maxScore (${attempt.maxScore})`,
+    );
   }
 
   const values = {

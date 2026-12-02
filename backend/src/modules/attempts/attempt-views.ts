@@ -5,7 +5,11 @@ import { db } from "../../prisma/db.ts";
 import { describeChanges } from "../adaptive/bkt.service.ts";
 import { getAttemptRecommendations } from "../adaptive/recommender.service.ts";
 import type { Json } from "../questions/questions.service.ts";
-import { buildQuizSummaries, loadQuestionSkillTags, loadQuizQuestions } from "../quizzes/quiz-views.ts";
+import {
+  buildQuizSummaries,
+  loadQuestionSkillTags,
+  loadQuizQuestions,
+} from "../quizzes/quiz-views.ts";
 import type { QuizSummary } from "../quizzes/quiz-views.ts";
 import type { QuizRow } from "../quizzes/quizzes.service.ts";
 
@@ -104,7 +108,9 @@ export const buildAttemptResult = async (row: AttemptRow) => {
   const [summary] = await buildQuizSummaries(quiz ? [quiz] : []);
 
   const isCompleted = row.completedAt !== null;
-  const overrides = isCompleted ? await loadScoreOverrides([row.attemptId]) : new Map<number, number>();
+  const overrides = isCompleted
+    ? await loadScoreOverrides([row.attemptId])
+    : new Map<number, number>();
   return {
     attempt: toAttempt(row, overrides.get(row.attemptId) ?? null),
     quiz: summary,

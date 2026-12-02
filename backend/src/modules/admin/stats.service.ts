@@ -1,3 +1,5 @@
+// GET /admin/stats: platform usage, course completion and learning results. Every number is
+// counted by Postgres (groupBy / aggregate) or from small row sets, so it stays fast.
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";
 import { MASTERY_THRESHOLD } from "../adaptive/bkt-params.ts";
@@ -62,7 +64,8 @@ type LearningStats = {
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
-const percentOf = (part: number, whole: number) => (whole === 0 ? null : round1((part / whole) * 100));
+const percentOf = (part: number, whole: number) =>
+  whole === 0 ? null : round1((part / whole) * 100);
 
 // Platform usage numbers for the admin panel. Every number is counted by Postgres
 // (`groupBy` / `aggregate`), so no table is loaded into memory.
@@ -146,7 +149,9 @@ const getCompletionStats = async (): Promise<CompletionStats> => {
 
   const [progress, enrollments] = await Promise.all([
     loadCoreProgress(courseIds),
-    orm.Enrollments.where((e) => e.courseId.in(courseIds)).select("userId", "courseId").all(),
+    orm.Enrollments.where((e) => e.courseId.in(courseIds))
+      .select("userId", "courseId")
+      .all(),
   ]);
 
   let progressSum = 0;
@@ -158,7 +163,8 @@ const getCompletionStats = async (): Promise<CompletionStats> => {
     let sum = 0;
     let completed = 0;
     for (const e of enrolled) {
-      const ratio = total === 0 ? 0 : Math.min(1, progress.completedLessons(e.userId, course.courseId) / total);
+      const ratio =
+        total === 0 ? 0 : Math.min(1, progress.completedLessons(e.userId, course.courseId) / total);
       sum += ratio;
       if (total > 0 && ratio === 1) completed += 1;
     }
@@ -177,7 +183,8 @@ const getCompletionStats = async (): Promise<CompletionStats> => {
   });
 
   return {
-    averageProgressPercent: progressCount === 0 ? null : round1((progressSum / progressCount) * 100),
+    averageProgressPercent:
+      progressCount === 0 ? null : round1((progressSum / progressCount) * 100),
     completionRatePercent: percentOf(completedTotal, progressCount),
     courses: perCourse,
   };
@@ -217,7 +224,10 @@ const getLearningStats = async (): Promise<LearningStats> => {
 
   const skillById = new Map(skills.map((s) => [s.skillId, s]));
   const bySkill = new Map<number, { sum: number; learners: number }>();
-  const byCategory = new Map<SkillCategory, { sum: number; pairs: number; learners: Set<number> }>();
+  const byCategory = new Map<
+    SkillCategory,
+    { sum: number; pairs: number; learners: Set<number> }
+  >();
   let sum = 0;
   let mastered = 0;
   for (const row of mastery) {
@@ -239,7 +249,9 @@ const getLearningStats = async (): Promise<LearningStats> => {
   const categories: SkillCategory[] = ["listening", "reading", "writing", "speaking"];
   return {
     averageScorePercent:
-      scores.questions && scores.questions > 0 ? round1((((scores.correct ?? 0) + delta) / scores.questions) * 100) : null,
+      scores.questions && scores.questions > 0
+        ? round1((((scores.correct ?? 0) + delta) / scores.questions) * 100)
+        : null,
     scoredAttempts: scores.count,
     averageMastery: mastery.length === 0 ? null : round3(sum / mastery.length),
     masteredPercent: percentOf(mastered, mastery.length),

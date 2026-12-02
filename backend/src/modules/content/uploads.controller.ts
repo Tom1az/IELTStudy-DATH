@@ -1,3 +1,4 @@
+// POST /uploads: a signed URL so the browser uploads a file straight to Supabase Storage.
 import type { Request, Response } from "express";
 import { createUploadTicket } from "./storage.service.ts";
 
