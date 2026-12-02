@@ -6,7 +6,7 @@ import type { PublicUser } from "../utils/public-user.ts";
 import { assertCanOpenLesson } from "./gating.ts";
 import { assertEditable, canSeeCourse, isCourseOwner } from "./courses.ts";
 import type { CourseRow } from "./courses.ts";
-
+import { assertCanStudyQuiz } from "./study-access.ts";
 const orm = db.orm.public;
 
 // The model collections we write to. Inside a transaction we use tx.orm.public, which has the same type.

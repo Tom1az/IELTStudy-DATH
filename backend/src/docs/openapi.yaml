@@ -1782,6 +1782,36 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /me/mastery/history:
+    get:
+      tags: [Dashboard]
+      operationId: getMyMasteryHistory
+      summary: My mastery over time (progress chart)
+      description: |
+        Roles: learner. One point per skill per finished attempt, oldest first, rebuilt from `quiz_attempts.mastery_changes`.
+        `skillId` keeps one skill. Empty until I have submitted an attempt with answers.
+      parameters:
+        - name: skillId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: My mastery history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [history, message]
+                properties:
+                  history:
+                    type: array
+                    items: { $ref: "#/components/schemas/MasteryPoint" }
+                  message: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /recommendations:
     get:
       tags: [Dashboard]
@@ -3028,6 +3058,15 @@ components:
             clickedAt: null
 
     # ----- Dashboard -----
+    MasteryPoint:
+      type: object
+      required: [attemptId, skillId, before, after, completedAt]
+      properties:
+        attemptId: { type: integer }
+        skillId: { type: integer }
+        before: { type: [number, "null"], minimum: 0, maximum: 1, description: Null the first time this skill is measured. }
+        after: { type: number, minimum: 0, maximum: 1 }
+        completedAt: { type: string, format: date-time }
     Mastery:
       type: object
       required: [skillId, skillCode, name, category, masteryProb, observations, updatedAt]

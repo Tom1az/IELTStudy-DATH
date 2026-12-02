@@ -1,4 +1,4 @@
-# ML
+# ml/ — offline BKT calibration
 
 Offline pipeline. Use the repo-root virtualenv:
 

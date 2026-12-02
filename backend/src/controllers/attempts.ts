@@ -21,7 +21,10 @@ const orm = db.orm.public;
 
 // Starts a quiz, or resumes my unfinished attempt. The questions come without answers.
 const startAttempt = async (req: Request, res: Response) => {
-  const { attempt, quiz, created } = await startOrResumeAttempt(req.value!.params!.quizId, req.user!);
+  const { attempt, quiz, created } = await startOrResumeAttempt(
+    req.value!.params!.quizId,
+    req.user!,
+  );
 
   return res.status(created ? 201 : 200).json({
     attempt: toAttempt(attempt),
@@ -40,6 +43,7 @@ const submitMyAttempt = async (req: Request, res: Response) => {
     throw httpError(409, "Time is up: this attempt was closed");
   }
 
+  // The BKT mastery update already ran inside this transaction (services/attempts.ts)
   const closed = await submitAttempt(attempt, responses);
   return res.status(200).json({
     result: await buildAttemptResult(closed),
