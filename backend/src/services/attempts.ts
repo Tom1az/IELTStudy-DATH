@@ -10,6 +10,7 @@ import { assertCanOpenLesson } from "./gating.ts";
 import { checkAnswerShape, isAnswerCorrect } from "./grading.ts";
 import type { Answer } from "./grading.ts";
 import { lockLearner } from "./learner-lock.ts";
+import type { Tx } from "./learner-lock.ts";
 import { notify } from "./notifications.ts";
 import type { Json } from "./questions.ts";
 import { loadQuizQuestions } from "./quiz-views.ts";
@@ -129,7 +130,8 @@ const finishAttempt = (
   attempt: OpenAttempt,
   graded: GradedResponse[],
   close: { completedAt: Temporal.Instant; totalScore: number; maxScore: number },
-) => db.transaction((tx) => finishAttemptIn(tx, attempt, graded, close));
+  afterClose?: (txOrm: typeof db.orm.public) => Promise<void>,
+) => db.transaction((tx) => finishAttemptIn(tx, attempt, graded, close, afterClose));
 
 // Grades the autosaved answers of an attempt, the way the time limit close does (answers that no
 // longer fit their question are left out)

@@ -1,3 +1,4 @@
+import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { MASTERY_THRESHOLD } from "./bkt-params.ts";
 import { loadCoreProgress } from "./progress.ts";

@@ -2,6 +2,8 @@
 // so an entry exists exactly when the change it records was saved.
 import { db } from "../prisma/db.ts";
 import { varchar } from "../utils/db-types.ts";
+import { pageMeta, pageWindow } from "../utils/pagination.ts";
+import type { PageQuery } from "../utils/pagination.ts";
 import { allOf } from "../utils/where.ts";
 
 type Orm = typeof db.orm.public;
@@ -47,7 +49,7 @@ export const listAuditEntries = async (
   paging: PageQuery,
 ) => {
   const orm = db.orm.public;
-  const rows = await orm.AdminAuditLogs.where((a) =>
+  const filtered = orm.AdminAuditLogs.where((a) =>
     allOf(
       filters.action && a.action.eq(varchar<64>(filters.action)),
       filters.actorId !== undefined && a.actorId.eq(filters.actorId),

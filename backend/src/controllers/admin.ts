@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { or } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { audit, listAuditEntries } from "../services/audit.ts";
+import type { AuditAction } from "../services/audit.ts";
 import { getEvaluation } from "../services/evaluation.ts";
 import { getUsageStats } from "../services/stats.ts";
 import { httpError } from "../utils/http-error.ts";

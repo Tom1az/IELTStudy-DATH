@@ -1,3 +1,4 @@
+import { and } from "@prisma/orm-postgres/orm-client";
 // Bayesian Knowledge Tracing: updates a learner's per-skill mastery from a submitted attempt.
 // Runs inside the submit transaction (services/attempts.ts, finishAttempt), under the learner's
 // advisory lock, so the grade, the responses and the mastery change are saved together.
@@ -230,4 +231,30 @@ export const getLearnerMastery = async (userId: number) => {
       observations: r.observations,
       updatedAt: r.updatedAt,
     }));
+};
+
+// GET /me/mastery/history: one point per skill per finished attempt, oldest first, rebuilt from
+// quiz_attempts.mastery_changes (no separate history table, docs/ROADMAP.md "Mastery history")
+export const getMasteryHistory = async (userId: number, skillId?: number) => {
+  const attempts = await db.orm.public.QuizAttempts.where((a) =>
+    and(a.userId.eq(userId), a.completedAt.isNotNull()),
+  )
+    .orderBy([(a) => a.completedAt.asc(), (a) => a.attemptId.asc()])
+    .all();
+
+  const points = [];
+  for (const attempt of attempts) {
+    const changes = (Array.isArray(attempt.masteryChanges) ? attempt.masteryChanges : []) as unknown as StoredChange[];
+    for (const change of changes) {
+      if (skillId !== undefined && change.skillId !== skillId) continue;
+      points.push({
+        attemptId: attempt.attemptId,
+        skillId: change.skillId,
+        before: change.before,
+        after: change.after,
+        completedAt: attempt.completedAt!,
+      });
+    }
+  }
+  return points;
 };
