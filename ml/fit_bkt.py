@@ -9,7 +9,7 @@
     python ml/fit_bkt.py ... --no-write        # print the results, change no file
 
 Output: ml/output/bkt_params.json, copied to backend/src/config/bkt-params.json, which
-backend/src/services/bkt-params.ts reads.
+backend/src/modules/adaptive/bkt-params.ts reads.
 
 Data
 ----

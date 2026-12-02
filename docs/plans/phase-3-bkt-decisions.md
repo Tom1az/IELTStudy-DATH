@@ -10,7 +10,7 @@ Owner: Bùi Trung Hải. For group review, per `docs/ROADMAP.md` ("Open decision
 skill the attempt touched: `{ skillId, before, after }`. Together with `completed_at` on the same row
 that is a full time series per skill: `(completed_at, before, after)`.
 
-- It is already written in the same transaction as the answers (services/attempts.ts), so it cannot
+- It is already written in the same transaction as the answers (modules/attempts/attempts.service.ts), so it cannot
   disagree with `user_skill_mastery`.
 - The series is small (at most 20 skills per attempt) and read per learner, so no JSONB index is needed.
 - Limits, and why they do not matter for the MVP: only skills an attempt touched appear (the chart
@@ -49,11 +49,11 @@ stops the same lesson coming back after it was finished.
 
 The weights are heuristics, not fitted. They are fixed here so the A/B simulation (Phase 6, `ml/simulate.py`)
 can compare "this formula" with sequential and popularity baselines; if the simulation shows a weight is
-harmful it is changed once, here, and in `services/recommender.ts` (all weights are literals in `generateRows`).
+harmful it is changed once, here, and in `modules/adaptive/recommender.service.ts` (all weights are literals in `generateRows`).
 
 ## 3. Rule that unlocks the next module (due 09/11)
 
-Current rule (implemented in `services/gating.ts`, `gateCourseLessons`): remedial lessons are always open;
+Current rule (implemented in `modules/adaptive/gating.service.ts`, `gateCourseLessons`): remedial lessons are always open;
 the first core lesson is open; core lesson *N+1* opens when lesson *N* is **completed, or** all of *N*'s skills
 are at or above 0.65.
 
@@ -78,7 +78,7 @@ open it. That is a dead end in the UI.
 enrolling. Core lessons still need enrolment. Progress on a remedial lesson is recorded as usual (the
 enrolment completion rule only counts core lessons).
 
-Not implemented here because it changes `assertCanStudy` in `services/courses.ts` (Nghĩa's area, and Phong's
+Not implemented here because it changes `assertCanStudy` in `modules/courses/courses.service.ts` (Nghĩa's area, and Phong's
 comment access rule copies it). If approved it is one extra branch: `if (lesson.kind === "remedial" && course.status === "approved") return;`
 in the lesson/quiz entry points. Until it is approved, do not demo a recommendation from a course the demo
 learner is not enrolled in: seed the demo learner into the courses that hold the remedial lessons.
@@ -87,7 +87,7 @@ learner is not enrolled in: seed the demo learner into the courses that hold the
 
 | Before (`advanced/`, port 4001) | After (`backend/`) |
 | --- | --- |
-| `backend/src/services/advanced-client.ts` calls it over HTTP, fails soft | deleted; `services/bkt.ts`, `gating.ts`, `recommender.ts`, `learner-lock.ts` are called directly |
+| `backend/src/services/advanced-client.ts` calls it over HTTP, fails soft | deleted; `modules/adaptive/bkt.service.ts`, `gating.ts`, `recommender.ts`, `learner-lock.ts` are called directly |
 | Mastery updated by a second request after the submit commits | `applyAttemptMastery` runs **inside** the `submitAttempt` transaction; a failure rolls the submit back |
 | Gates fetched per request from Advanced | `computeCourseLessonGates` in-process |
 | Parameters hard-coded in `bkt-params.ts` | `config/bkt-params.json`, written by `ml/fit_bkt.py`, validated at load |
@@ -99,7 +99,7 @@ Behaviour that changed on purpose:
 - A BKT failure now makes the submit fail (500) instead of being swallowed. The learner can submit again.
 - Recommendations are generated right **after** the submit commits and never fail the submit; if they fail,
   `GET /attempts/{id}` or `GET /recommendations` makes them.
-- Locking order is always learner lock first, then the attempt row (`services/attempts.ts`).
+- Locking order is always learner lock first, then the attempt row (`modules/attempts/attempts.service.ts`).
 
 Not ported on purpose: `getLearnerGoalAndProgress` (`goalReadinessPercent`, from `/progress/me`). Its
 `targetBand / 9` formula has no basis in the proposal and the frontend does not call it.

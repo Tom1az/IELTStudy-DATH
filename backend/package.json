@@ -19,7 +19,7 @@
     "db:verify": "prisma db verify",
     "seed": "node src/prisma/seed.ts",
     "seed:demo": "node src/prisma/seed-demo.ts",
-    "eval": "node src/eval/simulator.ts"
+    "eval": "node src/modules/adaptive/simulator.ts"
   },
   "dependencies": {
     "@prisma/orm-postgres": "8.0.0-rc.17",

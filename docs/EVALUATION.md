@@ -39,7 +39,7 @@ The same run is available in the product: **Admin → Recommender evaluation** (
 with a choice of seed and cohort size. That page also shows live data from the recommendations
 log: how many recommendations were served and opened, and the MRR of the opened items.
 
-`cd backend && npm run eval` runs `src/eval/simulator.ts` with seed 42, 200 simulated learners and
+`cd backend && npm run eval` runs `src/modules/adaptive/simulator.ts` with seed 42, 200 simulated learners and
 40 steps each, using the fitted parameters. It compares three strategies:
 
 - **hybrid**: the BKT recommender (ranking formula in `openapi.yaml`, `GET /recommendations`).
@@ -71,7 +71,7 @@ Compared with the targets in `specs.md`:
 
 ## 3. Latency
 
-`backend/src/routes/recommendations.latency.integration.test.ts` sends 60 requests to
+`backend/src/modules/adaptive/recommendations.latency.integration.test.ts` sends 60 requests to
 `GET /api/v1/recommendations` through the real app and Postgres. The data set is the size of
 the seed (20 skills, 3 courses, 21 lessons). Half the requests also generate and save a new
 batch, which is the slower path.

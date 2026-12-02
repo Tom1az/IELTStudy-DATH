@@ -234,26 +234,26 @@ No new dependencies (`bcrypt` and `jsonwebtoken` were already installed) and no 
 
 ### Plan
 
-1. **Helpers:** `utils/http-error.ts` (`httpError(status, message)`, the `HttpError` type moved out of `app.ts`), `utils/jwt.ts` (`signToken` / `verifyToken`, algorithm pinned to HS256, clear error if `JWT_SECRET` is missing), `utils/public-user.ts` (`toPublicUser`, exactly the contract's `User` fields).
+1. **Helpers:** `shared/http-error.ts` (`httpError(status, message)`, the `HttpError` type moved out of `app.ts`), `shared/jwt.ts` (`signToken` / `verifyToken`, algorithm pinned to HS256, clear error if `JWT_SECRET` is missing), `shared/public-user.ts` (`toPublicUser`, exactly the contract's `User` fields).
 2. **Validation:** both validators return the contract's 400 shape `{ error: { message: "Validation failed", details } }` with `abortEarly: false`. New `registerSchema`, `loginSchema` and `profileUpdateSchema`. Emails are trimmed and lowercased. Passwords are limited to 72 bytes (bcrypt's limit), counted with `max(72, "utf8")`.
-3. **Middlewares** (`middlewares/auth.ts`): `authenticate` reads the Bearer token, reloads the user by primary key, and gives 401 for a missing, bad or expired token, a deleted user, or a deactivated user. `authorize(...roles)` gives 403 for a role that isn't listed, and 401 if `authenticate` didn't run. `req.user` becomes a `PublicUser`.
+3. **Middlewares** (`shared/middlewares/auth.ts`): `authenticate` reads the Bearer token, reloads the user by primary key, and gives 401 for a missing, bad or expired token, a deleted user, or a deactivated user. `authorize(...roles)` gives 403 for a role that isn't listed, and 401 if `authenticate` didn't run. `req.user` becomes a `PublicUser`.
 4. **Routes:** `POST /auth/register`, `POST /auth/login` (ported from MiniMemoryZone `auth.js`, with the contract's changes), `GET /me` and `PATCH /me`. Remove `routes/user.ts` and `controllers/user.ts`.
 5. **Contract:** delete the deprecated `/users` paths, their tag and the `LegacyUser` / `LegacyValidationError` components. Note on `/me` that a deactivated account's token gets 401. Version `0.2.1`.
 6. **Test database:** `vitest.config.ts` (requires `TEST_DATABASE_URL`, refuses to run if it equals `DATABASE_URL`, runs files one at a time), `src/test/global-setup.ts` (`prisma db migrate`), `src/test/setup.ts` (closes the pool), `src/test/db.ts` (`resetDb`, `createTestUser`, `authHeader`).
-7. **Tests:** `routes/auth.integration.test.ts`, `routes/me.integration.test.ts`, `middlewares/auth.integration.test.ts`, and an updated `app.integration.test.ts`.
+7. **Tests:** `modules/auth/auth.integration.test.ts`, `modules/profile/me.integration.test.ts`, `shared/middlewares/auth.integration.test.ts`, and an updated `app.integration.test.ts`.
 8. **Docs:** `backend/CLAUDE.md` conventions, the root `CLAUDE.md` test command, two new rules in `docs/ERD.md`, `.env.example`.
 
 ### Outcome
 
 Done 2026-10-24. Typecheck, lint and 38 tests pass (4 files, against a real Postgres test database). Redocly lint is valid, with only the known `license` warning; the deprecated-endpoint warning is gone. Manual run with `curl` against the test database: register → `GET /me` → `PATCH /me { targetBand: 7 }` → login (wrong password 401, right password 200); `GET /api/v1/users` now returns 404; Swagger UI still renders.
 
-To read it: `src/middlewares/auth.ts`, then `src/controllers/auth.ts`, `src/controllers/me.ts`, `src/utils/jwt.ts`, and `src/test/db.ts` for the test pattern.
+To read it: `src/shared/middlewares/auth.ts`, then `src/modules/auth/auth.controller.ts`, `src/modules/profile/me.controller.ts`, `src/shared/jwt.ts`, and `src/test/db.ts` for the test pattern.
 
 Deviations from the plan, and details settled while implementing:
 - **Duplicate email race.** Prisma 8 throws a `SqlQueryError` with `sqlState: "23505"` when the `UNIQUE` index rejects an insert (checked with a throwaway probe). `register` maps it to the same 409, and a test sends two sign-ups at once and expects one 201 and one 409.
 - **Login timing.** For an unknown email, login still runs one `bcrypt.compare` against a fixed dummy hash, so response time doesn't reveal which emails have accounts. This applies the contract's "same answer" rule to timing as well.
 - **Deactivated token → 401** with the message "This account is deactivated" (login gives 403). `/me` only lists 401 in the contract, and the token has stopped working, so 401 fits. Recorded in the `/me` description.
-- **Role-change test** is in `middlewares/auth.integration.test.ts` (a learner promoted to admin passes `authorize("admin")` on the very next request with the old token), not in `me.integration.test.ts`. That's where the behaviour lives.
+- **Role-change test** is in `shared/middlewares/auth.integration.test.ts` (a learner promoted to admin passes `authorize("admin")` on the very next request with the old token), not in `me.integration.test.ts`. That's where the behaviour lives.
 - **Migration output** from the test global setup is captured and printed only on failure. vitest 5 crashes while printing a global-setup error (`code.charCodeAt is not a function`), so the setup also logs a plain message.
 
 Left open:
@@ -285,7 +285,7 @@ No schema change and no new dependency.
    - admins review (approve/reject), archive and edit passages.
 
    The contract's "admins may always act on it" sentence is narrowed to match.
-2. **Shared rules** in `services/courses.ts`:
+2. **Shared rules** in `modules/courses/courses.service.ts`:
    - `findVisibleCourse` / `findVisibleLesson` give 404 for missing *or* invisible courses;
    - `assertCourseOwner` gives 403;
    - `assertEditable` gives 409;
@@ -297,7 +297,7 @@ No schema change and no new dependency.
    - Passages: CRUD with the payload rule checked before the database CHECK.
    - `GET /skills` and `GET /me/enrollments`.
 4. **Response shapes** are built in batches (one `IN (...)` query per related table), because the Prisma contract only has to-one relations.
-5. `validateQuery` for `?level=`, `?status=`, `?category=`. `isUniqueViolation` moves to `utils/db-errors.ts` so that enrolment can reuse it.
+5. `validateQuery` for `?level=`, `?status=`, `?category=`. `isUniqueViolation` moves to `shared/db-errors.ts` so that enrolment can reuse it.
 6. **Docs and tests:**
    - Contract v0.2.2 (delete rule, `mediaUrl` note, admin roles sentence). `docs/ERD.md` and `backend/CLAUDE.md` updated.
    - Supertest suites for courses, lessons, passages, skills and `/me/enrollments`, with new helpers in `src/test/db.ts`.
@@ -312,10 +312,10 @@ Done 2026-10-24.
 
   Swagger UI renders.
 
-To read it: `src/services/courses.ts` (the rules), then `src/controllers/courses.ts`, `src/controllers/lessons.ts`, `src/controllers/passages.ts`, `src/services/course-views.ts` (response shapes), and `src/routes/courses.ts` (which role may call what).
+To read it: `src/modules/courses/courses.service.ts` (the rules), then `src/modules/courses/courses.controller.ts`, `src/modules/lessons/lessons.controller.ts`, `src/modules/content/passages.controller.ts`, `src/modules/courses/course-views.ts` (response shapes), and `src/modules/courses/courses.routes.ts` (which role may call what).
 
 Deviations from the plan, and details settled while implementing:
-- **Two service files instead of `utils/views.ts`.** The response builders query the database to load instructors, counts, tags and progress, so they live in `services/course-views.ts` next to `services/courses.ts`. They aren't pure utils.
+- **Two service files instead of `utils/views.ts`.** The response builders query the database to load instructors, counts, tags and progress, so they live in `modules/courses/course-views.ts` next to `modules/courses/courses.service.ts`. They aren't pure utils.
 - **Passage payload rule** (reading text needs `content`, audio/video need `mediaPath`) is one controller helper used by `POST` and `PATCH`, instead of a Joi `when`. `PATCH` has to check the merged row anyway. Its 400 has a `message` but no `details`.
 - **Empty strings:** passage `content` and `mediaPath` must be `null`, not `""`, so an empty string can't satisfy the payload rule. Course descriptions, lesson content and passage titles accept `""`.
 - **`validateBody` validates `{}` when there is no body.** Express 5 leaves `req.body` undefined for a bodiless `POST /approve`. Required fields still fail.
@@ -350,17 +350,17 @@ No schema change.
 
 ### Plan
 
-1. `services/storage.ts`, the only file that calls Supabase:
+1. `modules/content/storage.service.ts`, the only file that calls Supabase:
    - It reads `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_STORAGE_BUCKET` on every call and creates a server-side client once.
    - `buildObjectPath(userId, fileName)` returns `<userId>/<uuid>-<safe name>`.
    - `createUploadTicket` wraps `createSignedUploadUrl` (Supabase fixes its lifetime at 2 hours).
    - `signMediaUrls(paths)` makes one `createSignedUrls(paths, 3600)` call. It leaves out paths that can't be signed.
-2. `POST /uploads` (`routes/uploads.ts`, `controllers/uploads.ts`) for instructors and admins. `uploadRequestSchema` holds the contract's 7 MIME types.
-3. `services/course-views.ts`: `buildPassages` / `buildPassage` sign every passage's `mediaPath` in one batch. `GET /lessons/{id}` and the passage handlers use them.
+2. `POST /uploads` (`modules/content/uploads.routes.ts`, `modules/content/uploads.controller.ts`) for instructors and admins. `uploadRequestSchema` holds the contract's 7 MIME types.
+3. `modules/courses/course-views.ts`: `buildPassages` / `buildPassage` sign every passage's `mediaPath` in one batch. `GET /lessons/{id}` and the passage handlers use them.
 4. Tests never reach Supabase:
    - `vitest.config.ts` blanks the `SUPABASE_*` variables.
-   - `services/storage.unit.test.ts` mocks `@supabase/supabase-js`.
-   - Route tests mock `services/storage.ts` with `src/test/fake-storage.ts`.
+   - `modules/content/storage.service.unit.test.ts` mocks `@supabase/supabase-js`.
+   - Route tests mock `modules/content/storage.service.ts` with `src/test/fake-storage.ts`.
 5. Docs: contract v0.2.3 (`mediaUrl` note, private bucket), `.env.example`, `docs/ERD.md`, `backend/CLAUDE.md`.
 
 ### Outcome
@@ -378,7 +378,7 @@ Done 2026-10-24.
 
   `npm test` still passes with the real keys in `.env`, because the test config blanks them.
 
-To read it: `src/services/storage.ts`, then `buildPassages` in `src/services/course-views.ts`, `src/controllers/uploads.ts`, and `src/test/fake-storage.ts` (how the route tests avoid Supabase).
+To read it: `src/modules/content/storage.service.ts`, then `buildPassages` in `src/modules/courses/course-views.ts`, `src/modules/content/uploads.controller.ts`, and `src/test/fake-storage.ts` (how the route tests avoid Supabase).
 
 Details settled while implementing:
 - **Version:** `npm install` with `^2.117.3` resolves to 2.118.0, so the lockfile pins 2.117.3 explicitly (`package.json` keeps `^2.117.3`).
@@ -455,34 +455,34 @@ No new dependency, and no schema change.
 ### Files
 
 New:
-- `src/services/questions.ts`:
+- `src/modules/questions/questions.service.ts`:
   - `checkQuestionShape(type, options, answerKey)`, one small function per question type, written as plain checks with comments;
   - `assertWeightsSumToOne(skills)`;
   - `findOwnQuestion` (404/403);
   - `assertQuestionEditable` (409: responses, or used in a locked course);
   - `replaceQuestionSkills(tx, ...)`.
-- `src/services/quizzes.ts`:
+- `src/modules/quizzes/quizzes.service.ts`:
   - `findQuizForViewer`, which loads the quiz, applies lesson visibility, and decides author or learner view;
   - `findOwnQuiz` (404/403);
   - `assertQuizEditable` (409);
   - `assertCanUseQuestions` (400/403);
   - `replaceQuizQuestions(tx, ...)`.
-- `src/services/quiz-views.ts`:
+- `src/modules/quizzes/quiz-views.ts`:
   - `buildQuestions` (author view, with skill tags loaded in one `IN` query), `toQuestionForLearner`, and `buildQuiz(quiz, view)`;
-  - questions come in quiz order, and the passages they refer to are each listed once, through `buildPassages` from `services/course-views.ts`, so `mediaUrl` is signed.
-- `src/services/skills.ts`: `assertSkillsExist`, moved out of `controllers/lessons.ts` so that lessons and questions share it.
-- `src/controllers/questions.ts`, `src/controllers/quizzes.ts` (which includes `getDiagnostic`).
-- `src/routes/questions.ts` (`authenticate` and `authorize("instructor", "admin")` on the whole router), `src/routes/quizzes.ts` (roles per route, as in `routes/courses.ts`), `src/routes/diagnostic.ts`.
+  - questions come in quiz order, and the passages they refer to are each listed once, through `buildPassages` from `modules/courses/course-views.ts`, so `mediaUrl` is signed.
+- `src/modules/skills/skills.service.ts`: `assertSkillsExist`, moved out of `modules/lessons/lessons.controller.ts` so that lessons and questions share it.
+- `src/modules/questions/questions.controller.ts`, `src/modules/quizzes/quizzes.controller.ts` (which includes `getDiagnostic`).
+- `src/modules/questions/questions.routes.ts` (`authenticate` and `authorize("instructor", "admin")` on the whole router), `src/modules/quizzes/quizzes.routes.ts` (roles per route, as in `modules/courses/courses.routes.ts`), `src/modules/quizzes/diagnostic.routes.ts`.
 - Tests:
-  - `src/services/questions.unit.test.ts`: pure unit tests of the shape and weight rules;
-  - `src/routes/questions.integration.test.ts` and `src/routes/quizzes.integration.test.ts`, with `fake-storage` mocked because quiz views contain passages.
+  - `src/modules/questions/questions.service.unit.test.ts`: pure unit tests of the shape and weight rules;
+  - `src/modules/questions/questions.integration.test.ts` and `src/modules/quizzes/quizzes.integration.test.ts`, with `fake-storage` mocked because quiz views contain passages.
 
 Changed:
 - `src/app.ts`: mount `/api/v1/questions`, `/api/v1/quizzes` and `/api/v1/diagnostic`.
-- `src/utils/validator.ts`:
-  - `questionInputSchema`, `questionUpdateSchema` and `questionQuerySchema`. Their `skills` is a list of `{skillId, weight}`, with unique `skillId`s. Joi checks only the general types of `options` and `answerKey`; the pairing with the type is checked in `services/questions.ts`.
+- `src/shared/validator.ts`:
+  - `questionInputSchema`, `questionUpdateSchema` and `questionQuerySchema`. Their `skills` is a list of `{skillId, weight}`, with unique `skillId`s. Joi checks only the general types of `options` and `answerKey`; the pairing with the type is checked in `modules/questions/questions.service.ts`.
   - `quizInputSchema` and `quizUpdateSchema`. `questionIds` must be non-empty and unique.
-- `src/controllers/lessons.ts`: import `assertSkillsExist` from `services/skills.ts`.
+- `src/modules/lessons/lessons.controller.ts`: import `assertSkillsExist` from `modules/skills/skills.service.ts`.
 - `src/test/db.ts`: add `createTestQuestion({ createdById, passageId?, skillIds? })` and `createTestQuiz({ kind, lessonId, createdById, questionIds })`.
 - `src/docs/openapi.yaml`, bumped to **v0.2.4**:
   - `QuizInput.lessonId` is required for `practice` too;
@@ -544,10 +544,10 @@ Done 2026-10-24.
   4. Editing the question or the quiz now gives 409.
   5. `GET /diagnostic` gives 404 before the diagnostic exists. The admin creates it (201); a second one gives 409. The learner then gets it with `completedAttemptId: null`.
 
-To read it: `src/services/questions.ts` (shape rules, Q-matrix weights, locked questions), then `src/services/quizzes.ts` (who sees what, who edits what), `src/services/quiz-views.ts` (response shapes), `src/controllers/questions.ts` and `src/controllers/quizzes.ts`.
+To read it: `src/modules/questions/questions.service.ts` (shape rules, Q-matrix weights, locked questions), then `src/modules/quizzes/quizzes.service.ts` (who sees what, who edits what), `src/modules/quizzes/quiz-views.ts` (response shapes), `src/modules/questions/questions.controller.ts` and `src/modules/quizzes/quizzes.controller.ts`.
 
 Details settled while implementing:
-- **Shared skill weights.** The Joi `lessonSkills` became `skillWeights`, used by lessons and questions. `assertSkillsExist` moved to `services/skills.ts`, as planned.
+- **Shared skill weights.** The Joi `lessonSkills` became `skillWeights`, used by lessons and questions. `assertSkillsExist` moved to `modules/skills/skills.service.ts`, as planned.
 - **Shape errors** are a 400 with a `message` and no `details`, like the passage payload rule, because they are checked after Joi, on the merged question for `PATCH`.
 - **Empty strings:** an empty question `explanation` or quiz `description` is stored as `null`.
 - **`?skillId=` filter** runs in code after the database filters (creator, passage, type). The question bank is small and has no pagination, so this keeps the query simple.
@@ -593,7 +593,7 @@ No schema change, and no new dependency.
 - Body: `responses`, at most 200 of `{ questionId, answer, responseTimeSeconds? }`, with unique `questionId`s. `answer` is a string (≤ 500 characters) or an object of strings.
 - Each `questionId` must be in the quiz (400).
 - **The answer shape must fit the question type (400)**, for example an object for a multiple-choice question. An unknown option id is simply graded wrong.
-- **Grading** (`services/grading.ts`):
+- **Grading** (`modules/attempts/scoring.ts`):
   - option ids and `true`/`false`/`not_given` must match exactly;
   - gap fill accepts any listed answer, ignoring case and extra spaces;
   - matching is all or nothing.
@@ -615,15 +615,15 @@ No schema change, and no new dependency.
 ### Files
 
 New:
-- `src/services/grading.ts`, `src/services/attempts.ts`, `src/services/attempt-views.ts`;
-- `src/controllers/attempts.ts`, `src/routes/attempts.ts`;
-- tests: `src/services/grading.unit.test.ts` and `src/routes/attempts.integration.test.ts`.
+- `src/modules/attempts/scoring.ts`, `src/modules/attempts/attempts.service.ts`, `src/modules/attempts/attempt-views.ts`;
+- `src/modules/attempts/attempts.controller.ts`, `src/modules/attempts/attempts.routes.ts`;
+- tests: `src/modules/attempts/scoring.unit.test.ts` and `src/modules/attempts/attempts.integration.test.ts`.
 
 Changed:
-- `src/routes/quizzes.ts` (start), `src/routes/me.ts` (`/me/attempts`), `src/app.ts` (mount);
-- `src/services/quizzes.ts` (export `findVisibleQuiz`);
-- `src/services/quiz-views.ts` (export the question loaders, add `buildQuizSummaries`);
-- `src/utils/validator.ts` (`submitAttemptSchema`, `myAttemptsQuerySchema`);
+- `src/modules/quizzes/quizzes.routes.ts` (start), `src/modules/profile/me.routes.ts` (`/me/attempts`), `src/app.ts` (mount);
+- `src/modules/quizzes/quizzes.service.ts` (export `findVisibleQuiz`);
+- `src/modules/quizzes/quiz-views.ts` (export the question loaders, add `buildQuizSummaries`);
+- `src/shared/validator.ts` (`submitAttemptSchema`, `myAttemptsQuerySchema`);
 - `src/test/db.ts`;
 - `src/docs/openapi.yaml`, bumped to v0.2.5;
 - docs.
@@ -652,7 +652,7 @@ Done 2026-10-24.
   4. The diagnostic: start 201, submit 100%, start again 409. `GET /diagnostic` then returns its `completedAttemptId`.
   5. `/me/attempts` lists both attempts, newest first. 3 `question_responses` rows were written.
 
-To read it: `src/services/grading.ts` (how answers are graded), then `submitAttempt` and `startOrResumeAttempt` in `src/services/attempts.ts` (the transaction and the races), `src/services/attempt-views.ts` (response shapes), and `src/controllers/attempts.ts`.
+To read it: `src/modules/attempts/scoring.ts` (how answers are graded), then `submitAttempt` and `startOrResumeAttempt` in `src/modules/attempts/attempts.service.ts` (the transaction and the races), `src/modules/attempts/attempt-views.ts` (response shapes), and `src/modules/attempts/attempts.controller.ts`.
 
 Deviation from the plan:
 - **The conditional update uses `updateAndCount`, not `update()`.** The parallel-submit test failed at first: one 200 and one 500 (a duplicate `question_responses` key) instead of 200 and 409. In this Prisma 8 build, `.where(...).update()` SELECTs the matching row and then updates it by primary key alone, so "only if still open" isn't checked atomically. `updateAndCount` sends one `UPDATE ... WHERE attempt_id = ? AND completed_at IS NULL`. The second submit waits for the first, updates 0 rows and gets 409. The attempt row is reloaded afterwards in the same transaction. `backend/CLAUDE.md` now documents this.
@@ -661,15 +661,15 @@ Details settled while implementing:
 - **Duplicate question ids** in a submit are rejected by Joi (`unique("questionId")`), with the usual `details`.
 - **Answers are trimmed** by Joi, like other text input, so `"  COLOR "` is stored as `"COLOR"`.
 - **`isCorrect` in the body** is rejected (400): Joi doesn't allow unknown keys.
-- **Helpers:** `createTestQuestion` takes an optional `questionType`, `options` and `answerKey`. `isPlainObject` in `services/questions.ts` is exported and reused by grading.
+- **Helpers:** `createTestQuestion` takes an optional `questionType`, `options` and `answerKey`. `isPlainObject` in `modules/questions/questions.service.ts` is exported and reused by grading.
 
 Left open:
 - **Edit while a learner answers** (from the previous task): a question in an open attempt can still be edited until the first response is written. Lesson quizzes can't hit this, because learners only take quizzes in approved courses, which are locked. For the diagnostic, it would need an admin editing during an open attempt. Accepted without row locks.
 - **`timeLimitSeconds` isn't enforced** by the server. The frontend timer is expected to submit when time runs out.
 
 Follow-up (2026-10-24, approved by the owner): **`changeCourseStatus` had the same race.** It used `.where(...).update()`, so two status changes at the same moment could both succeed, for example an admin approving while the owner withdraws.
-- The existing HTTP race test in `routes/courses.integration.test.ts` passed only because the two requests rarely overlap closely enough.
-- The new `src/services/courses.integration.test.ts` calls the service directly, 10 rounds of approve and reject in parallel. It failed on the old code (both won) and passes with the fix.
+- The existing HTTP race test in `modules/courses/courses.integration.test.ts` passed only because the two requests rarely overlap closely enough.
+- The new `src/modules/courses/courses.service.integration.test.ts` calls the service directly, 10 rounds of approve and reject in parallel. It failed on the old code (both won) and passes with the fix.
 - The fix is the same `updateAndCount` pattern, plus a reload of the row.
 - Every other `update()` in the code filters by primary key only, so none of them has this race.
 
@@ -693,10 +693,10 @@ The owner also asked for a new effort rule in the root `CLAUDE.md` (Effort guide
 
 | Subtask | Effort | Why |
 | --- | --- | --- |
-| Validator schemas, routes, `controllers/admin.ts` | `medium` | Copies the `routes/me.ts` / `controllers/me.ts` pattern |
+| Validator schemas, routes, `modules/admin/admin.controller.ts` | `medium` | Copies the `modules/profile/me.routes.ts` / `modules/profile/me.controller.ts` pattern |
 | Self-update 409 rule and deactivation | `medium` | Rule decided in the plan; `authenticate` already reloads the user |
-| `services/stats.ts` | `medium` | Aggregate pattern; zero-fill and the 7-day window are easy to get wrong |
-| `routes/admin.integration.test.ts` | `medium` | Standard supertest suite |
+| `modules/admin/stats.service.ts` | `medium` | Aggregate pattern; zero-fill and the 7-day window are easy to get wrong |
+| `modules/admin/admin.integration.test.ts` | `medium` | Standard supertest suite |
 | `openapi.yaml` wording and version | `low` | Two sentences, no shape change |
 | `backend/CLAUDE.md`, Outcome, `ROADMAP.md` tick | `low` | Mechanical |
 | Optional `/code-review` of the role-change code | `high` | Review rule: auth code needs `high` or above |
@@ -722,12 +722,12 @@ The owner also asked for a new effort rule in the root `CLAUDE.md` (Effort guide
 
 ### Files
 
-`src/routes/admin.ts`, `src/controllers/admin.ts` (new), `src/services/stats.ts` (new), `src/utils/validator.ts` (`userRole`, `adminUsersQuerySchema`, `adminUserUpdateSchema`), `src/docs/openapi.yaml` (wording, v0.2.6), `src/routes/admin.integration.test.ts` (new), `backend/CLAUDE.md`, root `CLAUDE.md` (effort rule).
+`src/modules/admin/admin.routes.ts`, `src/modules/admin/admin.controller.ts` (new), `src/modules/admin/stats.service.ts` (new), `src/shared/validator.ts` (`userRole`, `adminUsersQuerySchema`, `adminUserUpdateSchema`), `src/docs/openapi.yaml` (wording, v0.2.6), `src/modules/admin/admin.integration.test.ts` (new), `backend/CLAUDE.md`, root `CLAUDE.md` (effort rule).
 
 ### Outcome
 
 Done 2026-10-24.
-- **Checks:** typecheck and lint are clean, and 187 tests pass across 17 files (22 new in `routes/admin.integration.test.ts`). Redocly lint is valid, with only the known `license` warning. The contract is v0.2.6.
+- **Checks:** typecheck and lint are clean, and 187 tests pass across 17 files (22 new in `modules/admin/admin.integration.test.ts`). Redocly lint is valid, with only the known `license` warning. The contract is v0.2.6.
 - **Manual run:** a script in the scratchpad ran the real app on a real port against the test database (wiped before and after) and drove it with `fetch`. Every step returned the expected status:
   1. The admin lists all users (no `hashedPass`), and `?role=learner&isActive=true` returns only the learner.
   2. The learner gets 403 on `/instructor/courses`. After the admin promotes them, the same token gets 200.
@@ -735,7 +735,7 @@ Done 2026-10-24.
   4. The admin's PATCH on their own account gives 409.
   5. `/admin/stats` returns zero-filled groups and the right counts. The deactivated user's token gets 401.
 
-To read it: `src/controllers/admin.ts` (the list and the self-update rule), then `src/services/stats.ts` (each count has a comment saying what it counts), then `src/routes/admin.integration.test.ts` (the stats test sets up data where each number is different, so a wrong window or a double count shows up).
+To read it: `src/modules/admin/admin.controller.ts` (the list and the self-update rule), then `src/modules/admin/stats.service.ts` (each count has a comment saying what it counts), then `src/modules/admin/admin.integration.test.ts` (the stats test sets up data where each number is different, so a wrong window or a double count shows up).
 
 Deviation from the plan:
 - **The 8-days-ago attempt in the stats test is moved back in SQL.** The plan assumed a `Temporal.Instant` could be passed to `db.raw.sql`. The runtime rejects it ("unsupported JS value type for raw-SQL interpolation"). The test now shifts `started_at` and `completed_at` together with `- interval '8 days'`, which also keeps the `completed_at >= started_at` check. `backend/CLAUDE.md` notes this, and the counting pattern.
@@ -753,7 +753,7 @@ Approved 2026-11-01 (owner's rule: "graded as far as the learner got; the attemp
 The assignment requires a time limit that the server enforces (`proposal_VI.md` §4.4). Before this task only the client timer ran. No schema change: `quizzes.time_limit_seconds` and `quiz_attempts.started_at` already exist.
 
 - **A late submit is rejected with 409** and the attempt is closed with score 0 (changed from "graded, never rejected" after review: an API client could submit full marks days late).
-- **An attempt nobody submits is closed by the server** (`closeAttemptIfTimeIsUp` in `services/attempts.ts`) when it is next opened, by `POST /quizzes/{id}/attempts` or `GET /attempts/{id}`. Score 0 and no response rows, because the server only receives answers at submit time. `completed_at` is the deadline, not the moment it was noticed. A learner who starts the quiz again gets a fresh attempt.
+- **An attempt nobody submits is closed by the server** (`closeAttemptIfTimeIsUp` in `modules/attempts/attempts.service.ts`) when it is next opened, by `POST /quizzes/{id}/attempts` or `GET /attempts/{id}`. Score 0 and no response rows, because the server only receives answers at submit time. `completed_at` is the deadline, not the moment it was noticed. A learner who starts the quiz again gets a fresh attempt.
 - **Grace period:** 30 seconds after the limit (`GRACE_SECONDS`), for network delay.
 - **Not applied to the diagnostic:** an empty completed diagnostic would block a retake (409) and seed mastery with zeros.
 - The close is one `UPDATE ... WHERE completed_at IS NULL` (`updateAndCount`), so it cannot race with a submit.
@@ -761,7 +761,7 @@ The assignment requires a time limit that the server enforces (`proposal_VI.md` 
 ### Outcome
 
 Done 2026-11-01.
-- **Checks:** typecheck and lint are clean, 193 tests pass across 17 files (6 new, in `routes/attempts.integration.test.ts`, describe "quiz time limit"). Redocly lint is valid. `openapi.yaml` text updated for `startAttempt`, `getAttempt` and `submitAttempt`; no new endpoint, so the contract version is unchanged.
-- **Files:** `src/services/attempts.ts`, `src/controllers/attempts.ts`, `src/routes/attempts.integration.test.ts`, `src/docs/openapi.yaml`.
+- **Checks:** typecheck and lint are clean, 193 tests pass across 17 files (6 new, in `modules/attempts/attempts.integration.test.ts`, describe "quiz time limit"). Redocly lint is valid. `openapi.yaml` text updated for `startAttempt`, `getAttempt` and `submitAttempt`; no new endpoint, so the contract version is unchanged.
+- **Files:** `src/modules/attempts/attempts.service.ts`, `src/modules/attempts/attempts.controller.ts`, `src/modules/attempts/attempts.integration.test.ts`, `src/docs/openapi.yaml`.
 - **Known limit:** the server cannot see answers before the learner submits. If the learner's browser dies, the answers given so far are lost and the attempt scores 0. (Before the 409 rule) a late submit could also contain answers given after the deadline, because the server cannot tell when each answer was given (`responseTimeSeconds` is sent by the client). Closing both gaps needs answers saved while the learner works (autosave), which needs a new column or table and is left for later.
 - **Frontend:** nothing changes for it to keep working. It should send the answers when its own timer reaches zero (the "auto-submit" the learner sees).

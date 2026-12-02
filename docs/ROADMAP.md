@@ -73,10 +73,10 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 Ported into the backend on 2026-11-24 (`advanced/` removed): BKT, the recommender and gating run in the API, and the mastery update happens inside the submit transaction.
 
 - [x] `ml/`: fit pyBKT parameters → `ml/output/bkt_params.json` (`ml/fit_bkt.py`, simulated + optional real responses; copied to `backend/src/config/bkt-params.json`)
-- [x] `services/bkt.ts`: per-response update, Q-matrix weighted split, upsert mastery inside the submit transaction
+- [x] `modules/adaptive/bkt.service.ts`: per-response update, Q-matrix weighted split, upsert mastery inside the submit transaction
 - [x] Diagnostic sets the starting mastery (cold start: unmeasured skills take their category's average)
-- [x] `services/recommender.ts`: mastery below 0.65 → tagged lessons, ranked, with a rationale
-- [x] `GET /api/v1/recommendations` + module gating (`services/gating.ts`, `GET /courses/{id}/gates`)
+- [x] `modules/adaptive/recommender.service.ts`: mastery below 0.65 → tagged lessons, ranked, with a rationale
+- [x] `GET /api/v1/recommendations` + module gating (`modules/adaptive/gating.service.ts`, `GET /courses/{id}/gates`)
 - [x] Latency test: p95 under 300 ms (`recommendations.latency.integration.test.ts`: p95 ≈ 7 ms locally)
 - [x] **Gate:** ranking formula, unlock rule and remedial-lesson access approved (2026-11-24, see Decisions)
 
@@ -95,13 +95,13 @@ Ported into the backend on 2026-11-24 (`advanced/` removed): BKT, the recommende
 
 ## Phase 6 — Evaluation (spec weeks 45–48)
 
-- [x] Simulation: BKT recommender vs. sequential curriculum vs. popularity baseline (`backend/src/eval/simulator.ts`, `npm run eval`, run in CI)
+- [x] Simulation: BKT recommender vs. sequential curriculum vs. popularity baseline (`backend/src/modules/adaptive/simulator.ts`, `npm run eval`, run in CI)
 - [x] Report learning gain (target ≥ 15%), Precision@3, MRR, time-to-mastery (target 20–30% less): `docs/EVALUATION.md` (+16.6 % gain, P@3 0.89, −43.8 % time)
 
 ## Phase 7 — Hardening and deployment (spec weeks 49–50)
 
 - [x] Dockerfile, GitHub Actions CI, Vercel deploy; staging from `develop` (`cd-staging.yml`, `ieltstudy-backend-staging`); CI migrates a blank database and seeds it
-- [x] helmet, CORS, rate limiting (`middlewares/security.ts`: login 10/15 min, forgot 5/h, reset 10/h per IP)
+- [x] helmet, CORS, rate limiting (`shared/middlewares/security.ts`: login 10/15 min, forgot 5/h, reset 10/h per IP)
 - [ ] `/security-review`
 - [x] Demo seed data (`npm run seed:demo`: three roles, see `docs/DEPLOYMENT.md`)
 - [ ] Final report
@@ -110,7 +110,7 @@ Ported into the backend on 2026-11-24 (`advanced/` removed): BKT, the recommende
 
 Required by the course brief (`proposal_VI.md`) but not built yet. Plan each item before starting, and add it to `specs.md` first if the spec does not mention it.
 
-- [x] Server-side search and pagination (brief §4.2). Done 2026-11-24: `utils/pagination.ts`, `q`/`page`/`pageSize` on `/courses` (also matches lesson titles), `/admin/users`, `/admin/courses`, `/me/attempts` (+ `status`); the frontend pages through the API. Today no endpoint paginates: `GET /courses` has only `?level=`, and search and paging run in the frontend over the full list (`frontend/src/app/(site)/courses/page.tsx`). Add `?q=&page=&pageSize=` to `GET /courses`, then `/admin/users`, `/admin/courses` and `/me/attempts`. Responses gain `page`, `totalPages` and `total`. Contract first in `openapi.yaml`, tests, no schema change. Then drop the client-side paging.
+- [x] Server-side search and pagination (brief §4.2). Done 2026-11-24: `shared/pagination.ts`, `q`/`page`/`pageSize` on `/courses` (also matches lesson titles), `/admin/users`, `/admin/courses`, `/me/attempts` (+ `status`); the frontend pages through the API. Today no endpoint paginates: `GET /courses` has only `?level=`, and search and paging run in the frontend over the full list (`frontend/src/app/(site)/courses/page.tsx`). Add `?q=&page=&pageSize=` to `GET /courses`, then `/admin/users`, `/admin/courses` and `/me/attempts`. Responses gain `page`, `totalPages` and `total`. Contract first in `openapi.yaml`, tests, no schema change. Then drop the client-side paging.
 - [x] Leave a course (brief §4.3). Done 2026-11-29: `DELETE /courses/{courseId}/enroll` returns 204 in one statement (learner only, 404 when not enrolled), `lesson_progress` is kept. Original plan: `DELETE /courses/{courseId}/enroll`, learner only, only when enrolled. Today `/courses/{courseId}/enroll` has only `POST`. No schema change (delete the `enrollments` row). Decide first whether lesson progress is kept. Add a "Leave" button on the course page.
 - [x] Password recovery (brief §4.1). Done 2026-11-24: `POST /auth/forgot-password` and `/auth/reset-password`, SHA-256 token hashes valid 30 minutes, `password_changed_at` logs out older tokens, Brevo mail (logged in development). request and reset endpoints, and wire the existing `/forgot-password` and `/reset-password` pages (5-line placeholders today). Needs a table for reset tokens (schema change, needs approval) and a way to send email (log the token in development; pick a mail service for deployment).
 - [x] Instructor review of attempts (brief §4.4). Done 2026-11-24: `/instructor/submissions…`, `/instructor/learners`, `GET /attempts/{id}/feedback`, `attempt_feedback`, the learner is notified. the instructor lists learners' attempts on their quizzes, grades and writes feedback. Needs a feedback column or table (schema change). Wire `/instructor/grading` and `/instructor/learners`, which are placeholders today.

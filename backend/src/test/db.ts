@@ -1,13 +1,13 @@
 // Helpers for tests that use the test database (TEST_DATABASE_URL, see vitest.config.ts).
 import bcrypt from "bcrypt";
 import { db } from "../prisma/db.ts";
-import { varchar } from "../utils/db-types.ts";
-import { signToken } from "../utils/jwt.ts";
-import type { CourseLevel, CourseStatus } from "../services/courses.ts";
-import type { Json, QuestionType } from "../services/questions.ts";
-import type { UserRole } from "../utils/public-user.ts";
+import { varchar } from "../shared/db-types.ts";
+import { signToken } from "../shared/jwt.ts";
+import type { CourseLevel, CourseStatus } from "../modules/courses/courses.service.ts";
+import type { Json, QuestionType } from "../modules/questions/questions.service.ts";
+import type { UserRole } from "../shared/public-user.ts";
 
-import type { SkillCategory } from "../services/skills.ts";
+import type { SkillCategory } from "../modules/skills/skills.service.ts";
 
 // Empties every table and restarts the id counters, so each test starts from a blank
 // database. When a table is added to schema.prisma, add it here too.

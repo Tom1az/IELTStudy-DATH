@@ -21,11 +21,11 @@ Advanced component: **Direction 2, personalised learning paths and recommendatio
 
 ```
 backend/    Express + TypeScript REST API (Node ≥ 26.8.2), Prisma 8, PostgreSQL
-  src/routes, controllers   HTTP layer (validation in utils/validator.ts)
+  src/routes, controllers   HTTP layer (validation in shared/validator.ts)
   src/services              business rules: courses, attempts, grading, bkt, recommender,
                             gating, notifications, comments, reports, stats, audit
   src/config/bkt-params.json   fitted BKT parameters (copy of ml/output/)
-  src/eval/simulator.ts     simulated A/B evaluation (npm run eval)
+  src/modules/adaptive/simulator.ts     simulated A/B evaluation (npm run eval)
   migrations/               Prisma migrations
 frontend/   Next.js 14 + Tailwind; calls the API through its own /api/v1 proxy
   e2e/                      Playwright end-to-end tests
