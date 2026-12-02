@@ -212,12 +212,12 @@ Notes:
 
 ## Design decisions
 
-- **A module is a lesson.** A course is an ordered list of `core` lessons (`order_index`). Lesson N+1 unlocks when lesson N is completed or every skill tagged on lesson N reaches mastery ≥ 0.65 (decided 2026-11-24, `backend/src/services/gating.ts`).
+- **A module is a lesson.** A course is an ordered list of `core` lessons (`order_index`). Lesson N+1 unlocks when lesson N is completed or every skill tagged on lesson N reaches mastery ≥ 0.65 (decided 2026-11-24, `backend/src/modules/adaptive/gating.service.ts`).
 - **Remedial lessons** (`kind = remedial`) sit outside the gated sequence. They are only reached through recommendations, matched to weak skills through `lesson_skills`, and any learner may open the remedial lessons of an approved course without enrolling. `order_index` orders lessons within their kind.
 - **One diagnostic.** `quizzes.kind = diagnostic` is unique (partial unique index) and has no lesson. The diagnostic's responses seed `user_skill_mastery` (cold start).
 - **Questions are reusable** across quizzes through `quiz_questions`. A question may hang off a passage (reading text or listening transcript) or stand alone.
 - **Q-matrix.** `question_skills.weight` splits a question's evidence across skills for the BKT update.
-- **`skill_code` is immutable.** It is the key that joins the database to `ml/output/bkt_params.json`.
+- **`skill_code` is immutable.** It is the key that joins the database to the fitted BKT parameters (`backend/src/config/bkt-params.json`).
 - **`media_path` stores a Supabase Storage object path**, never a signed URL, because signed URLs expire. The API signs it on read. Uploads go to `<userId>/<random id>-<file name>` in a private bucket.
 - **`mastery_changes`** on an attempt records `[{ skillId, before, after }]` at submit, so the post-quiz review can show what moved.
 - **`recommendations` is a log** of what was served, kept for Precision@3 / MRR (`rank`, `clicked_at`) and for debugging the rationale.
@@ -278,11 +278,11 @@ Notes:
 - **One completed diagnostic per learner** (cross-table, so app-level).
 - **`answer_key` stays server-side.** Never send it to learners before they submit.
 - **Emails are stored lowercase** (trimmed). Joi lowercases them on register and login, so the `UNIQUE` index on `email` also rejects the same address in other letter case.
-- **`hashed_pass` never leaves the API.** Responses build users with `toPublicUser` (`utils/public-user.ts`). bcrypt only reads the first 72 bytes, so passwords are limited to 72 bytes.
+- **`hashed_pass` never leaves the API.** Responses build users with `toPublicUser` (`shared/public-user.ts`). bcrypt only reads the first 72 bytes, so passwords are limited to 72 bytes.
 
 ## JSONB shapes
 
-Joi checks the general types; `checkQuestionShape` in `backend/src/services/questions.ts` checks that they fit `question_type`. The answer key must point at real options (a choice id that exists; for matching, every item mapped to an existing choice and nothing else), so attempts can be graded.
+Joi checks the general types; `checkQuestionShape` in `backend/src/modules/questions/questions.service.ts` checks that they fit `question_type`. The answer key must point at real options (a choice id that exists; for matching, every item mapped to an existing choice and nothing else), so attempts can be graded.
 
 | `question_type` | `options` | `answer_key` |
 | --- | --- | --- |
@@ -294,7 +294,7 @@ Joi checks the general types; `checkQuestionShape` in `backend/src/services/ques
 
 `question_responses.user_answer` has the same shape as `answer_key` for a single answer (a string, or an object for matching).
 
-**Grading** (`backend/src/services/grading.ts`, at submit). A question scores 1 point or 0, and `quiz_attempts.total_score` counts the correct ones:
+**Grading** (`backend/src/modules/attempts/scoring.ts`, at submit). A question scores 1 point or 0, and `quiz_attempts.total_score` counts the correct ones:
 - `multiple_choice`, `error_identification`, `true_false_not_given`: the answer equals the key exactly.
 - `gap_fill`: the answer matches any accepted answer, ignoring case and extra spaces.
 - `matching`: all or nothing. Every item must map to the key's choice, with no extra items.

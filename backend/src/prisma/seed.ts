@@ -2,7 +2,7 @@
 // Everything runs in one transaction, so if any step or check fails, nothing is saved.
 import bcrypt from "bcrypt";
 import { db } from "./db.ts";
-import { varchar } from "../utils/db-types.ts";
+import { varchar } from "../shared/db-types.ts";
 import { courses, diagnostic, skills } from "./seed-data.ts";
 import type { QuestionGroup, SeedLesson } from "./seed-data.ts";
 

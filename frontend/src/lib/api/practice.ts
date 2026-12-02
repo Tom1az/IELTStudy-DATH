@@ -10,7 +10,7 @@ import { answerOrder, toBackendAnswer, toSections, toUiAnswer } from "./quiz-map
 
 /**
  * Quizzes: the practice list, taking a quiz, the post-quiz review, history and the
- * diagnostic (placement quiz). Decisions: `docs/plans/phase-4-frontend.md`.
+ * diagnostic (placement quiz). Decisions: `docs/archive/phase-4-frontend.md`.
  */
 
 /* ───────── DTOs ───────── */

@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { adminApi } from "@/lib/api";
 import type { AccountStatus, Role, User } from "@/lib/types";
@@ -102,13 +102,5 @@ function UsersInner() {
         onConfirm={changeStatus}
         body={confirm?.kind === "suspend" ? <p>They are logged out at once and can&apos;t sign in until reactivated. Their data is kept.</p> : <p>They will be able to sign in again.</p>} />
     </div>
-  );
-}
-
-export default function UsersPage() {
-  return (
-    <Suspense>
-      <UsersInner />
-    </Suspense>
   );
 }

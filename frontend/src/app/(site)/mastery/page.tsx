@@ -10,7 +10,7 @@ import { SKILL_META, band, fmtDate } from "@/lib/format";
 import { SKILL_CATEGORIES } from "@/lib/types";
 import { EmptyState, ErrorState, PageHeader, ProgressBar, Skeleton, StatusPill } from "@/components/ui";
 import { RadarChart } from "@/components/charts";
-import { SkillIcon } from "@/components/SkillIcon";
+import { SkillIcon } from "@/components/learning/SkillIcon";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 

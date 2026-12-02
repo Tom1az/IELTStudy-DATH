@@ -10,7 +10,7 @@ import { useAsync } from "@/lib/hooks";
 import { RequireRole } from "@/lib/auth-context";
 import { cx, timeAgo } from "@/lib/format";
 import { EmptyState, ErrorState, PageHeader, PageLoader, Pagination, Spinner, Tabs, useToast } from "@/components/ui";
-import { NOTIFICATIONS_CHANGED } from "@/components/NotificationBell";
+import { NOTIFICATIONS_CHANGED } from "@/components/community/NotificationBell";
 
 type Filter = "all" | "unread";
 

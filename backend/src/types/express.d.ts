@@ -1,5 +1,5 @@
 import "express";
-import type { PublicUser } from "../utils/public-user.ts";
+import type { PublicUser } from "../shared/public-user.ts";
 
 declare global {
   namespace Express {
@@ -13,7 +13,7 @@ declare global {
         query?: any;
       };
       /* eslint-enable @typescript-eslint/no-explicit-any */
-      // The logged-in user, freshly loaded from the database by `authenticate` (middlewares/auth.ts)
+      // The logged-in user, freshly loaded from the database by `authenticate` (shared/middlewares/auth.ts)
       user?: PublicUser;
     }
   }

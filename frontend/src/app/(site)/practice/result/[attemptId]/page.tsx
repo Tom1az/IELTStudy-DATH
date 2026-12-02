@@ -11,8 +11,8 @@ import { SKILL_META, band, cx, fmtDate } from "@/lib/format";
 import { Avatar, ErrorState, PageLoader } from "@/components/ui";
 import { QuestionView } from "@/components/quiz/QuestionView";
 import { PassagePane } from "@/components/quiz/PassagePane";
-import { RecommendationList, recHref } from "@/components/RecommendationList";
-import { ReportButton } from "@/components/ReportButton";
+import { RecommendationList, recHref } from "@/components/learning/RecommendationList";
+import { ReportButton } from "@/components/community/ReportButton";
 
 // Spec: a micro-skill below this mastery triggers remedial recommendations
 const THRESHOLD = 0.65;

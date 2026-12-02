@@ -18,11 +18,9 @@ CLAUDE.md
 docs/CLAUDE_CODE_GUIDE.md
 .mcp.json
 graphify-out/
-advanced/.DS_Store
-.DS_Store
 
 # Course brief: lists every student's name, ID and email, so it stays out of the repository
 proposal_VI.pdf
 
-# Downloaded data sets (EdNet is about 780,000 files); see ml/README.md
-ml/data/
+# Downloaded data sets (EdNet is about 780,000 files); see backend/ml/README.md
+backend/ml/data/

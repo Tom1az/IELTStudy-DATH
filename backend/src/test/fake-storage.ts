@@ -1,5 +1,5 @@
-// Stands in for services/storage.ts in route tests, so they never call Supabase. Use it with
-//   vi.mock("../services/storage.ts", () => import("../test/fake-storage.ts"));
+// Stands in for modules/content/storage.service.ts in route tests, so they never call Supabase. Use it with
+//   vi.mock("../modules/content/storage.service.ts", () => import("./fake-storage.ts"));
 // The fake URLs contain their inputs, so tests can check what was asked for.
 
 export const createUploadTicket = async (userId: number, fileName: string) => {

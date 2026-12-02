@@ -13,7 +13,7 @@ import {
 /**
  * Catalog, lessons and the learner dashboard. Each call builds the shape a page needs
  * from the endpoints in `backend/src/docs/openapi.yaml`. Decisions:
- * `docs/plans/phase-4-frontend.md`.
+ * `docs/archive/phase-4-frontend.md`.
  */
 
 /* ───────── DTOs ───────── */

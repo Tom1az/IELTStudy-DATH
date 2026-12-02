@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { BookOpen, ChartNoAxesCombined, History, House, LogOut, PenLine, Target } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui";
-import { NotificationBell } from "@/components/NotificationBell";
+import { NotificationBell } from "@/components/community/NotificationBell";
 import { band, cx } from "@/lib/format";
 import { Logo } from "./Logo";
 
@@ -85,7 +85,6 @@ export function LearnerShell({ children }: { children: ReactNode }) {
                 <span className="block text-[11px] text-ink-muted">Learner</span>
               </span>
             </Link>
-            <NotificationBell />
             <button onClick={doLogout} className="rounded-lg p-2 text-ink-muted transition-colors duration-150 hover:bg-brand-tint hover:text-ink" aria-label="Log out" title="Log out">
               <LogOut className="h-4 w-4" />
             </button>

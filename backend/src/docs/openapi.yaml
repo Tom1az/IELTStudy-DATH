@@ -339,7 +339,18 @@ paths:
           description: Only one of the recorded actions; any other value is a 400.
           schema:
             type: string
-            enum: [user.role_change, user.deactivate, user.activate, course.approve, course.reject, course.archive, report.resolve, report.dismiss, comment.remove]
+            enum:
+              [
+                user.role_change,
+                user.deactivate,
+                user.activate,
+                course.approve,
+                course.reject,
+                course.archive,
+                report.resolve,
+                report.dismiss,
+                comment.remove,
+              ]
         - name: actorId
           in: query
           schema: { type: integer, minimum: 1 }
@@ -1672,8 +1683,17 @@ paths:
                 type: object
                 required: [savedAt, stale, message]
                 properties:
-                  savedAt: { type: string, format: date-time, description: When the answers now kept were saved. }
-                  stale: { type: boolean, description: True if this save was older than one already applied and was ignored. }
+                  savedAt:
+                    {
+                      type: string,
+                      format: date-time,
+                      description: When the answers now kept were saved.,
+                    }
+                  stale:
+                    {
+                      type: boolean,
+                      description: True if this save was older than one already applied and was ignored.,
+                    }
                   message: { type: string }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -2121,8 +2141,10 @@ components:
       properties:
         page: { type: integer, minimum: 1 }
         pageSize: { type: integer, minimum: 1, maximum: 100 }
-        total: { type: integer, minimum: 0, description: Rows matching the filters, over all pages. }
-        totalPages: { type: integer, minimum: 1, description: "At least 1, even when there are no rows." }
+        total:
+          { type: integer, minimum: 0, description: Rows matching the filters, over all pages. }
+        totalPages:
+          { type: integer, minimum: 1, description: "At least 1, even when there are no rows." }
       example: { page: 1, pageSize: 20, total: 42, totalPages: 3 }
     UserRef:
       type: object
@@ -2877,7 +2899,8 @@ components:
     # ----- Attempts -----
     Attempt:
       type: object
-      required: [attemptId, quizId, status, startedAt, completedAt, totalScore, finalScore, maxScore]
+      required:
+        [attemptId, quizId, status, startedAt, completedAt, totalScore, finalScore, maxScore]
       properties:
         attemptId: { type: integer }
         quizId: { type: integer }
@@ -2887,7 +2910,10 @@ components:
         startedAt: { type: string, format: date-time }
         completedAt: { type: [string, "null"], format: date-time }
         totalScore:
-          { type: [integer, "null"], description: "The automatic score: number of correct answers, once completed." }
+          {
+            type: [integer, "null"],
+            description: "The automatic score: number of correct answers, once completed.",
+          }
         finalScore:
           type: [integer, "null"]
           description: |
@@ -3077,7 +3103,13 @@ components:
       properties:
         attemptId: { type: integer }
         skillId: { type: integer }
-        before: { type: [number, "null"], minimum: 0, maximum: 1, description: Null the first time this skill is measured. }
+        before:
+          {
+            type: [number, "null"],
+            minimum: 0,
+            maximum: 1,
+            description: Null the first time this skill is measured.,
+          }
         after: { type: number, minimum: 0, maximum: 1 }
         completedAt: { type: string, format: date-time }
     Mastery:
@@ -3182,7 +3214,8 @@ components:
         clickedAt: null
     AdminStats:
       type: object
-      required: [users, courses, enrollments, attempts, activeLearnersLast7Days, completion, learning]
+      required:
+        [users, courses, enrollments, attempts, activeLearnersLast7Days, completion, learning]
       properties:
         users:
           type: object
@@ -3228,14 +3261,29 @@ components:
           required: [averageProgressPercent, completionRatePercent, courses]
           properties:
             averageProgressPercent:
-              { type: [number, "null"], description: "Mean core-lesson progress over all enrolments. Null with no enrolments." }
+              {
+                type: [number, "null"],
+                description: "Mean core-lesson progress over all enrolments. Null with no enrolments.",
+              }
             completionRatePercent:
-              { type: [number, "null"], description: "Share of enrolments with every core lesson completed. Null with no enrolments." }
+              {
+                type: [number, "null"],
+                description: "Share of enrolments with every core lesson completed. Null with no enrolments.",
+              }
             courses:
               type: array
               items:
                 type: object
-                required: [courseId, title, coreLessons, enrolled, completed, completionRatePercent, averageProgressPercent]
+                required:
+                  [
+                    courseId,
+                    title,
+                    coreLessons,
+                    enrolled,
+                    completed,
+                    completionRatePercent,
+                    averageProgressPercent,
+                  ]
                 properties:
                   courseId: { type: integer }
                   title: { type: string }
@@ -3246,14 +3294,28 @@ components:
                   averageProgressPercent: { type: [number, "null"] }
         learning:
           type: object
-          required: [averageScorePercent, scoredAttempts, averageMastery, masteredPercent, byCategory, bySkill]
+          required:
+            [
+              averageScorePercent,
+              scoredAttempts,
+              averageMastery,
+              masteredPercent,
+              byCategory,
+              bySkill,
+            ]
           properties:
             averageScorePercent:
-              { type: [number, "null"], description: "Share of points over all completed attempts (diagnostic included), using each attempt's finalScore (the instructor's override when set). Null with none." }
+              {
+                type: [number, "null"],
+                description: "Share of points over all completed attempts (diagnostic included), using each attempt's finalScore (the instructor's override when set). Null with none.",
+              }
             scoredAttempts: { type: integer }
             averageMastery: { type: [number, "null"], minimum: 0, maximum: 1 }
             masteredPercent:
-              { type: [number, "null"], description: "Share of measured learner-skill pairs at or above 0.65." }
+              {
+                type: [number, "null"],
+                description: "Share of measured learner-skill pairs at or above 0.65.",
+              }
             byCategory:
               type: array
               items:
@@ -3262,7 +3324,11 @@ components:
                 properties:
                   category: { $ref: "#/components/schemas/SkillCategory" }
                   averageMastery: { type: [number, "null"] }
-                  learners: { type: integer, description: Learners measured in at least one skill of this category. }
+                  learners:
+                    {
+                      type: integer,
+                      description: Learners measured in at least one skill of this category.,
+                    }
             bySkill:
               type: array
               items:
@@ -3290,7 +3356,15 @@ components:
           averageProgressPercent: 41.3
           completionRatePercent: 12.5
           courses:
-            - { courseId: 1, title: Band 5 Foundations, coreLessons: 8, enrolled: 24, completed: 3, completionRatePercent: 12.5, averageProgressPercent: 41.3 }
+            - {
+                courseId: 1,
+                title: Band 5 Foundations,
+                coreLessons: 8,
+                enrolled: 24,
+                completed: 3,
+                completionRatePercent: 12.5,
+                averageProgressPercent: 41.3,
+              }
         learning:
           averageScorePercent: 63.2
           scoredAttempts: 212
@@ -3299,7 +3373,14 @@ components:
           byCategory:
             - { category: reading, averageMastery: 0.58, learners: 30 }
           bySkill:
-            - { skillId: 8, skillCode: R_TFNG, name: True / False / Not Given, category: reading, averageMastery: 0.49, learners: 30 }
+            - {
+                skillId: 8,
+                skillCode: R_TFNG,
+                name: True / False / Not Given,
+                category: reading,
+                averageMastery: 0.49,
+                learners: 30,
+              }
 
     # ----- BKT -----
     LessonGate:
@@ -3308,7 +3389,8 @@ components:
       properties:
         lessonId: { type: integer }
         locked: { type: boolean }
-        reason: { type: [string, "null"], description: Why it is locked, in plain words. Null when open. }
+        reason:
+          { type: [string, "null"], description: Why it is locked, in plain words. Null when open. }
     LearnerProgress:
       type: object
       required:
@@ -3352,7 +3434,11 @@ components:
         targetType: { type: [string, "null"], enum: [user, course, report, comment, null] }
         targetId: { type: [integer, "null"] }
         summary: { type: [string, "null"], description: One line for the table. }
-        details: { type: [object, "null"], description: "What changed, e.g. `{ from: learner, to: instructor }`." }
+        details:
+          {
+            type: [object, "null"],
+            description: "What changed, e.g. `{ from: learner, to: instructor }`.",
+          }
         createdAt: { type: string, format: date-time }
       example:
         auditId: 12
@@ -3378,12 +3464,14 @@ components:
           oneOf:
             - $ref: "#/components/schemas/UserRef"
             - type: "null"
-        gradedAt: { type: string, format: date-time, description: When the feedback was last saved. }
+        gradedAt:
+          { type: string, format: date-time, description: When the feedback was last saved. }
     FeedbackInput:
       type: object
       required: [comment]
       properties:
-        comment: { type: string, maxLength: 5000, description: May be empty when only the score changes. }
+        comment:
+          { type: string, maxLength: 5000, description: May be empty when only the score changes. }
         totalScore: { type: [integer, "null"], minimum: 0 }
     Submission:
       type: object
@@ -3456,7 +3544,8 @@ components:
             properties:
               questionId: { type: integer, minimum: 1 }
               answer: { $ref: "#/components/schemas/Answer" }
-        remainingSeconds: { type: [number, "null"], description: Ignored; kept for client compatibility. }
+        remainingSeconds:
+          { type: [number, "null"], description: Ignored; kept for client compatibility. }
         clientSeq:
           type: integer
           minimum: 0
@@ -3473,15 +3562,44 @@ components:
             properties:
               questionId: { type: integer }
               answer: { $ref: "#/components/schemas/Answer" }
-              savedAt: { type: string, format: date-time, description: When this answer was first saved with its current value. }
-        remainingSeconds: { type: [integer, "null"], description: Seconds left by the server's clock; null without a time limit. }
-        savedAt: { type: [string, "null"], format: date-time, description: The last save. Null if nothing was saved. }
+              savedAt:
+                {
+                  type: string,
+                  format: date-time,
+                  description: When this answer was first saved with its current value.,
+                }
+        remainingSeconds:
+          {
+            type: [integer, "null"],
+            description: Seconds left by the server's clock; null without a time limit.,
+          }
+        savedAt:
+          {
+            type: [string, "null"],
+            format: date-time,
+            description: The last save. Null if nothing was saved.,
+          }
         message: { type: string }
 
     # ----- Discussion -----
     Comment:
       type: object
-      required: [commentId, lessonId, parentId, author, body, removed, removedByModerator, edited, createdAt, updatedAt, canEdit, canDelete, replies]
+      required:
+        [
+          commentId,
+          lessonId,
+          parentId,
+          author,
+          body,
+          removed,
+          removedByModerator,
+          edited,
+          createdAt,
+          updatedAt,
+          canEdit,
+          canDelete,
+          replies,
+        ]
       properties:
         commentId: { type: integer }
         lessonId: { type: integer }
@@ -3498,7 +3616,8 @@ components:
           description: Null when the comment was removed.
         body: { type: [string, "null"], description: Null when the comment was removed. }
         removed: { type: boolean }
-        removedByModerator: { type: boolean, description: Removed by someone other than its author. }
+        removedByModerator:
+          { type: boolean, description: Removed by someone other than its author. }
         edited: { type: boolean }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -3540,13 +3659,18 @@ components:
             `comment.reply` (to the parent comment's author), `report.handled` (to the reporter).
         title: { type: string }
         body: { type: [string, "null"] }
-        link: { type: [string, "null"], description: A frontend path to open, e.g. `/practice/result/7`. }
+        link:
+          {
+            type: [string, "null"],
+            description: A frontend path to open,
+            e.g. `/practice/result/7`.,
+          }
         readAt: { type: [string, "null"], format: date-time }
         createdAt: { type: string, format: date-time }
       example:
         notificationId: 3
         type: course.approved
-        title: "Your course \"Band 5 Foundations\" was approved"
+        title: 'Your course "Band 5 Foundations" was approved'
         body: null
         link: /instructor/courses/1
         readAt: null
@@ -3575,7 +3699,20 @@ components:
         removeComment: { type: boolean, description: "Only for a comment report that is resolved." }
     Report:
       type: object
-      required: [reportId, reporter, targetType, targetId, target, reason, status, note, handledBy, handledAt, createdAt]
+      required:
+        [
+          reportId,
+          reporter,
+          targetType,
+          targetId,
+          target,
+          reason,
+          status,
+          note,
+          handledBy,
+          handledAt,
+          createdAt,
+        ]
       properties:
         reportId: { type: integer }
         reporter:
@@ -3589,7 +3726,11 @@ components:
           description: What the report points at, for the moderation table.
           required: [preview, lessonId, courseId, removed]
           properties:
-            preview: { type: [string, "null"], description: "The comment text, lesson title or question text (shortened). Null if gone." }
+            preview:
+              {
+                type: [string, "null"],
+                description: "The comment text, lesson title or question text (shortened). Null if gone.",
+              }
             lessonId: { type: [integer, "null"] }
             courseId: { type: [integer, "null"] }
             removed: { type: boolean, description: The target no longer exists or was removed. }

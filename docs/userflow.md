@@ -1,7 +1,7 @@
 # IELTStudy — User Flow chính
 
 Tài liệu này mô tả các luồng người dùng chính của IELTStudy cho 3 vai trò: **Learner**, **Instructor**, **Admin**.
-Nguồn: `specs.md` (mục 3 và 5), `docs/ERD.md`, `docs/plans/phase-2-core-apis.md`, `backend/src/docs/openapi.yaml` và các trang trong `frontend/src/app/`.
+Nguồn: `specs.md` (mục 3 và 5), `docs/ERD.md`, `docs/archive/phase-2-core-apis.md`, `backend/src/docs/openapi.yaml` và các trang trong `frontend/src/app/`.
 
 > **Trạng thái:** các bước đánh dấu ⏳ thuộc **Phase 3 (BKT và recommender)**, chưa được cài đặt. Hiện tại frontend hiển thị "not available yet" cho mastery, recommendations và bài học bị khoá (`locked` luôn là `false`).
 
