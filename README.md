@@ -89,17 +89,17 @@ backend/                 REST API: Express + TypeScript, Prisma 8, PostgreSQL
   src/config/            the fitted BKT parameters (bkt-params.json)
   src/docs/openapi.yaml  the API contract (Swagger UI at /api-docs)
   migrations/            database migrations
+  ml/                    offline pyBKT fitting for the adaptive module (Python, not in the API image)
 frontend/                Website: Next.js 14 + Tailwind CSS
   src/app/               one folder per page (learner site, instructor studio, admin panel)
   src/components/        reusable UI: layout, quiz player, studio editors, learning, community
   src/lib/api/           one file per area that calls the API
   e2e/                   end-to-end tests (Playwright)
-ml/                      Offline pyBKT fitting (fit_bkt.py → ml/output/bkt_params.json)
 docs/                    Data model, deployment, evaluation, roadmap; docs/archive = old plans
 ```
 
 Each part has its own README: [`backend/`](backend/README.md), [`frontend/`](frontend/README.md),
-[`ml/`](ml/README.md).
+[`backend/ml/`](backend/ml/README.md).
 
 **Where things run:** the browser talks only to the website (Vercel), which forwards `/api/v1/*`
 to the API (Render, Docker). The API uses PostgreSQL and file storage on Supabase and sends email
@@ -108,7 +108,7 @@ through Brevo. The BKT parameters are fitted offline and shipped with the API as
 ```
 Browser ──► Next.js website ──/api/v1──► Express API ──► PostgreSQL + Storage (Supabase)
                                               │
-                                              └── bkt-params.json ◄── ml/fit_bkt.py (pyBKT, EdNet)
+                                              └── bkt-params.json ◄── backend/ml/fit_bkt.py (pyBKT, EdNet)
 ```
 
 ## 4. How the adaptive part works

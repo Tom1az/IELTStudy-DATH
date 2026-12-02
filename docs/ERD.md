@@ -217,7 +217,7 @@ Notes:
 - **One diagnostic.** `quizzes.kind = diagnostic` is unique (partial unique index) and has no lesson. The diagnostic's responses seed `user_skill_mastery` (cold start).
 - **Questions are reusable** across quizzes through `quiz_questions`. A question may hang off a passage (reading text or listening transcript) or stand alone.
 - **Q-matrix.** `question_skills.weight` splits a question's evidence across skills for the BKT update.
-- **`skill_code` is immutable.** It is the key that joins the database to `ml/output/bkt_params.json`.
+- **`skill_code` is immutable.** It is the key that joins the database to the fitted BKT parameters (`backend/src/config/bkt-params.json`).
 - **`media_path` stores a Supabase Storage object path**, never a signed URL, because signed URLs expire. The API signs it on read. Uploads go to `<userId>/<random id>-<file name>` in a private bucket.
 - **`mastery_changes`** on an attempt records `[{ skillId, before, after }]` at submit, so the post-quiz review can show what moved.
 - **`recommendations` is a log** of what was served, kept for Precision@3 / MRR (`rank`, `clicked_at`) and for debugging the rationale.

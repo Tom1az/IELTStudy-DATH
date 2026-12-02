@@ -172,7 +172,7 @@ model PassagesMedia {
   @@map("passages_media")
 }
 
-// skill_code is the immutable key into ml/output/bkt_params.json
+// skill_code is the immutable key into src/config/bkt-params.json
 model Skills {
   skillId     Int                  @id @default(autoincrement()) @map("skill_id")
   skillCode   VarChar(64)          @unique @map("skill_code")

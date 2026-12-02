@@ -1,5 +1,5 @@
 {
-  "_comment": "Assumed per-skill parameters that GENERATE the simulated learners in fit_bkt.py. They are the hand-tuned values the prototype used (advanced/src/config/bkt-params.ts). pyBKT then fits the parameters back from the simulated (and any real) responses; the fitted values in output/bkt_params.json are what the backend uses.",
+  "_comment": "Assumed per-skill parameters that GENERATE the simulated learners in fit_bkt.py. They are the hand-tuned values the prototype used (advanced/src/config/bkt-params.ts). pyBKT then fits the parameters back from the simulated (and any real) responses; the fitted values in src/config/bkt-params.json are what the backend uses.",
   "defaults": { "pInit": 0.30, "pLearn": 0.15, "pSlip": 0.10, "pGuess": 0.25, "pForget": 0.0 },
   "skills": {
     "L_FORM_COMPLETION": { "pInit": 0.35, "pLearn": 0.18, "pSlip": 0.08, "pGuess": 0.20 },

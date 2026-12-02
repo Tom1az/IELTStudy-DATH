@@ -13,7 +13,7 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 
 | Topic | Choice | Status | Needed by |
 | --- | --- | --- | --- |
-| Repo layout | Monorepo: `backend/`, `frontend/`, `ml/`, `docs/` | Decided | Phase 0 |
+| Repo layout | Monorepo: `backend/` (with the pyBKT fitting in `backend/ml/`), `frontend/`, `docs/` | Decided (`ml/` moved into `backend/` on 2026-12-02) | Phase 0 |
 | Backend language | TypeScript (strict, run natively by Node ≥ 26.8.2, which also ships the `Temporal` API Prisma 8 timestamps need; `tsc --noEmit` to check) | Decided | Phase 0 |
 | API docs | Swagger: contract-first `openapi.yaml`, served at `/api-docs`; frontend mocks with Prism | Decided | Phase 0 |
 | ORM | Keep Prisma 8 contract API (pinned: orm-postgres rc.17, CLI rc.22) | Decided | Phase 0 |
@@ -25,7 +25,7 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 | Recommender ranking | Keep the hybrid score from `advanced/`: `0.50·cos(need, tags) + 0.25·urgency + kind bonus (remedial 0.20, core 0.05) + level 0.10 + enrolled 0.08 + post-quiz 0.12 − 0.35 if completed`, top 3 with a −0.15 same-skill penalty (full text in `openapi.yaml`, `GET /recommendations`) | Decided (2026-11-24) | Phase 3 |
 | Unlock rule | The next core lesson opens when the previous core lesson is completed **or** all its skills reach mastery ≥ 0.65. The first core lesson and remedial lessons are always open | Decided (2026-11-24) | Phase 3 |
 | Remedial access | A remedial lesson (and its quizzes) of an approved course is open to every learner without enrolling. Core lessons still need an enrolment, so the recommender only suggests core lessons from enrolled courses | Decided (2026-11-24) | Phase 3 |
-| BKT parameters | Fitted with pyBKT on simulated response sequences (plus any real responses in the database), per skill, into `ml/output/bkt_params.json`; the backend falls back to its defaults for a missing skill | Decided (2026-11-24) | Phase 3 |
+| BKT parameters | Fitted with pyBKT on simulated response sequences (plus any real responses in the database), per skill, into `backend/src/config/bkt-params.json`; the backend falls back to its defaults for a missing skill | Decided (2026-11-24) | Phase 3 |
 | Mastery history | No `mastery_history` table: `quiz_attempts.mastery_changes` (before/after per skill) plus `completed_at` already give the progression over time | Decided (2026-11-24) | Phase 3 |
 | Autosave storage | `quiz_attempts.draft_answers` (jsonb: questionId → answer + savedAt) and `draft_saved_at`. Submit and time-up grade from it; `question_responses` still only holds submitted answers | Decided (2026-11-24) | Backlog |
 | Backlog API shapes | Follow the shapes the frontend already calls (`/instructor/submissions…`, `{ token, password }` for reset, `{ entries }` for the audit log) | Decided (2026-11-24) | Backlog |
@@ -72,7 +72,7 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 
 Ported into the backend on 2026-11-24 (`advanced/` removed): BKT, the recommender and gating run in the API, and the mastery update happens inside the submit transaction.
 
-- [x] `ml/`: fit pyBKT parameters → `ml/output/bkt_params.json` (`ml/fit_bkt.py`, simulated + optional real responses; copied to `backend/src/config/bkt-params.json`)
+- [x] `backend/ml/`: fit pyBKT parameters → `backend/src/config/bkt-params.json` (`ml/fit_bkt.py`, simulated + optional real responses)
 - [x] `modules/adaptive/bkt.service.ts`: per-response update, Q-matrix weighted split, upsert mastery inside the submit transaction
 - [x] Diagnostic sets the starting mastery (cold start: unmeasured skills take their category's average)
 - [x] `modules/adaptive/recommender.service.ts`: mastery below 0.65 → tagged lessons, ranked, with a rationale
@@ -137,7 +137,7 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Fixed: `server.ts` imported the dev-only `temporal-polyfill`, so the production image could not start
 - [x] Fixed: rate limits keyed on the proxy's address in production (`TRUST_PROXY`, per address and email)
 - [x] Removed: `advanced/` leftovers, the root `package.json`, unused placeholder pages and dead "not available" branches
-- [x] EdNet calibration in `ml/fit_bkt.py` (`--ednet-kt1`, `--ednet-questions`), as the proposal plans; tested on a synthetic data set in the EdNet-KT1 layout
+- [x] EdNet calibration in `backend/ml/fit_bkt.py` (`--ednet-kt1`, `--ednet-questions`), as the proposal plans; tested on a synthetic data set in the EdNet-KT1 layout
 - [x] EdNet-calibrated fit run on EdNet-KT1 (1,116 users, 120,909 answers) and committed; results and the learning-gain shortfall in `docs/EVALUATION.md`
 - [ ] Disclose AI assistance in the final report (brief §6)
 
@@ -149,6 +149,7 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Frontend components grouped like the modules (`learning/`, `community/`); mock data removed
 - [x] Old planning documents moved to `docs/archive/`; the mock database dump removed (`npm run seed:demo` replaces it)
 - [x] READMEs rewritten (root, backend, frontend, ml)
+- [x] `ml/` moved to `backend/ml/`, since it only serves the adaptive module; it writes `src/config/bkt-params.json` directly, so the second copy and its CI check are gone
 
 ## Verification
 

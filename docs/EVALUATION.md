@@ -5,13 +5,14 @@ reruns the simulation (`npm run eval`) on every push.
 
 ## 1. BKT parameters (pyBKT, calibrated on EdNet)
 
-`python ml/fit_bkt.py --ednet-kt1 … --ednet-questions …` (details in `ml/README.md`):
+`cd backend && python ml/fit_bkt.py --ednet-kt1 … --ednet-questions …` (details in
+`backend/ml/README.md`):
 
 1. **EdNet-KT1.** A random sample of 2,000 users is read; per TOEIC part at most 20,000 answers are
    kept (whole users' sequences), which left 1,116 users and 120,909 answers. pyBKT fits each part.
 2. **Calibration.** Each part stands in for an IELTS category (parts 1–4 → Listening, 5–6 →
    Writing, 7 → Reading, all parts → Speaking). The assumed parameters in
-   `ml/simulation_params.json` are moved halfway towards the category's EdNet values.
+   `backend/ml/simulation_params.json` are moved halfway towards the category's EdNet values.
 3. **Fit.** For each of the 20 micro-skills, 300 simulated learners are generated from those
    parameters (±25 % per learner) and pyBKT fits the skill (EM, 5 restarts, no forgetting).
 
@@ -35,8 +36,7 @@ instead of 0.25. The final fit recovers those generating parameters closely (lar
 `pInit`, 0.03 in the others), which shows the pipeline works; it does not measure IELTS learners.
 TOEIC is not IELTS, and the part → category mapping is an assumption to state in the report.
 
-The committed parameters (`ml/output/bkt_params.json` = `backend/src/config/bkt-params.json`) are
-the EdNet-calibrated ones; the JSON records the per-part and per-category fit under `data.ednet`.
+The committed parameters (`backend/src/config/bkt-params.json`) are the EdNet-calibrated ones; the JSON records the per-part and per-category fit under `data.ednet`.
 
 ## 2. Recommender vs baselines (simulation)
 

@@ -1,6 +1,6 @@
 """Fit per-skill BKT parameters with pyBKT and export them for the Node backend.
 
-    source .venv/bin/activate
+    cd backend && source .venv/bin/activate
     python ml/fit_bkt.py                       # simulated learners only
     python ml/fit_bkt.py --responses real.csv  # plus real responses exported from Postgres
     python ml/fit_bkt.py --ednet-kt1 ml/data/EdNet-KT1/KT1 \
@@ -8,7 +8,7 @@
                                                # calibrate the simulation on EdNet first
     python ml/fit_bkt.py ... --no-write        # print the results, change no file
 
-Output: ml/output/bkt_params.json, copied to backend/src/config/bkt-params.json, which
+Output: backend/src/config/bkt-params.json, which
 backend/src/modules/adaptive/bkt-params.ts reads.
 
 Data
@@ -111,9 +111,8 @@ Model = _import_pybkt()
 
 HERE = Path(__file__).resolve().parent
 SIM_PARAMS = HERE / "simulation_params.json"
-OUTPUT = HERE / "output" / "bkt_params.json"
-# The backend's Docker image only contains backend/, so it reads its own copy (CI checks they match)
-BACKEND_COPY = HERE.parent / "backend" / "src" / "config" / "bkt-params.json"
+# The file the API reads (backend/src/config/bkt-params.json)
+OUTPUT = HERE.parent / "src" / "config" / "bkt-params.json"
 
 # Plausible ranges. EM can drift into degenerate solutions (e.g. guess > 0.5, where "knowing"
 # the skill makes a right answer less likely); clamping keeps the runtime model meaningful.
@@ -337,10 +336,8 @@ def main() -> None:
     if args.no_write:
         print("\n--no-write: no file changed")
         return
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(payload)
-    BACKEND_COPY.write_text(payload)
-    print(f"\nWrote {OUTPUT.relative_to(HERE.parent)} and {BACKEND_COPY.relative_to(HERE.parent)}")
+    print(f"\nWrote {OUTPUT.relative_to(HERE.parent)}")
 
 
 if __name__ == "__main__":

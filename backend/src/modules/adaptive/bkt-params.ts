@@ -1,4 +1,4 @@
-// Per-skill BKT parameters, fitted offline with pyBKT (ml/fit_bkt.py) and copied to
+// Per-skill BKT parameters, fitted offline with pyBKT (backend/ml/fit_bkt.py), which writes
 // config/bkt-params.json. A skill missing from the file uses the file's defaults.
 import fitted from "../../config/bkt-params.json" with { type: "json" };
 

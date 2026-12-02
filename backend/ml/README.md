@@ -18,14 +18,17 @@ The backend's Bayesian Knowledge Tracing needs four numbers per micro-skill. Thi
 | --- | --- |
 | `fit_bkt.py` | The fitting script |
 | `simulation_params.json` | Assumed starting parameters per skill, used to generate simulated learners |
-| `output/bkt_params.json` | The result. The script writes an identical copy to `backend/src/config/bkt-params.json`, which the API reads (the API's Docker image only contains `backend/`); CI checks the two match |
 | `requirements.txt` | Python packages |
 | `data/` | Downloaded data sets (EdNet), not committed |
+
+The result is written straight to `../src/config/bkt-params.json`, the file the API reads. This
+folder is only needed to re-fit the parameters: the Docker image leaves it out.
 
 ## Run it
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate     # from the repository root
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r ml/requirements.txt
 
 python ml/fit_bkt.py                                   # simulated learners only
@@ -36,8 +39,8 @@ python ml/fit_bkt.py ... --no-write                    # only print, change no f
 python ml/fit_bkt.py --responses real.csv              # add real answers from the database
 ```
 
-After re-fitting, commit **both** JSON files, then run `cd backend && npm run eval` to see the
-effect on the recommender.
+After re-fitting, commit `src/config/bkt-params.json`, then run `npm run eval` to see the effect
+on the recommender.
 
 ## How the fit works
 
@@ -66,13 +69,13 @@ The platform does not have enough real answers yet to fit 20 skills, so:
 
 The output JSON records how it was made under `data` (including EdNet's fit per part and per
 category), so the report can quote it. TOEIC is not IELTS: EdNet shapes the simulated learners,
-it does not measure IELTS learners. Results: [`../docs/EVALUATION.md`](../docs/EVALUATION.md).
+it does not measure IELTS learners. Results: [`docs/EVALUATION.md`](../../docs/EVALUATION.md).
 
 ## Getting EdNet
 
 Download **EdNet-KT1** and **EdNet-Contents** from the links in
-<https://github.com/riiid/ednet> and unzip them so you have `ml/data/EdNet-KT1/KT1/u*.csv` (about
-780,000 files) and `ml/data/EdNet-Contents/contents/questions.csv`.
+<https://github.com/riiid/ednet> and unzip them so you have `backend/ml/data/EdNet-KT1/KT1/u*.csv`
+(about 780,000 files) and `backend/ml/data/EdNet-Contents/contents/questions.csv`.
 
 ## Compatibility note
 

@@ -91,10 +91,11 @@ src/
     pagination.ts, where.ts  paging and optional filters for list endpoints
     http-error.ts, jwt.ts, mail.ts, public-user.ts, db-*.ts
   prisma/              schema.prisma (the tables), db.ts (the connection), seed*.ts
-  config/              bkt-params.json: the fitted BKT parameters (from ../ml)
+  config/              bkt-params.json: the fitted BKT parameters (written by ml/fit_bkt.py)
   docs/openapi.yaml    the API contract
   test/                helpers for tests (empty the database, create users, ...)
 migrations/            database migrations (generated, never edit by hand)
+ml/                    Python: fits the BKT parameters offline (ml/README.md); not in the Docker image
 ```
 
 Inside a module the file names say what each file does:
@@ -128,7 +129,7 @@ Inside a module the file names say what each file does:
 
 | File | What it does |
 | --- | --- |
-| `bkt-params.ts` | Loads the per-skill parameters from `config/bkt-params.json` |
+| `bkt-params.ts` | Loads the per-skill parameters from `config/bkt-params.json` (fitted by [`ml/`](ml/README.md)) |
 | `bkt.service.ts` | The BKT update, run inside the submit transaction; mastery and its history |
 | `recommender.service.ts` | Scores lessons for the weak skills and saves the top three with a reason |
 | `gating.service.ts` | Which lessons are unlocked; who may open a lesson |
