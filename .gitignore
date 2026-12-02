@@ -18,8 +18,6 @@ CLAUDE.md
 docs/CLAUDE_CODE_GUIDE.md
 .mcp.json
 graphify-out/
-advanced/.DS_Store
-.DS_Store
 
 # Course brief: lists every student's name, ID and email, so it stays out of the repository
 proposal_VI.pdf

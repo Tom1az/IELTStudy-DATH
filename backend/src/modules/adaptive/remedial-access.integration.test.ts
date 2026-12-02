@@ -18,7 +18,7 @@ beforeEach(async () => {
 });
 
 // A learner who is NOT enrolled anywhere, and a course with one core and one remedial lesson,
-// each with a quiz. Docs: docs/plans/phase-3-bkt-decisions.md section 4.
+// each with a quiz. Docs: docs/archive/phase-3-bkt-decisions.md section 4.
 const setUp = async (status: "approved" | "draft" = "approved") => {
   const { user: instructor } = await createTestUser({ role: "instructor" });
   const { user: learner } = await createTestUser();

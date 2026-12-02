@@ -6,7 +6,7 @@ import { lessonCategory, toCourse, toSkillCategories, toUser } from "./mappers";
 
 /**
  * Admin: users (role and deactivation), the course review queue, usage statistics and
- * the audit log. Decisions: `docs/plans/phase-4-frontend.md`.
+ * the audit log. Decisions: `docs/archive/phase-4-frontend.md`.
  */
 
 /** A course in the admin list, with its core lessons counted per skill. */

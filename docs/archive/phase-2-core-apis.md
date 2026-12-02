@@ -496,7 +496,7 @@ Changed:
 - Docs:
   - `docs/ERD.md`: the practice-quiz rule and the shape rules under "Rules the app must enforce".
   - `backend/CLAUDE.md`: the layout gains the new services, and the test helpers gain the new ones.
-  - `docs/plans/phase-2-core-apis.md`: a new task section with this plan, then its Outcome. The "Left open" practice-quiz item is marked as settled.
+  - `docs/archive/phase-2-core-apis.md`: a new task section with this plan, then its Outcome. The "Left open" practice-quiz item is marked as settled.
   - `docs/ROADMAP.md`: tick the task.
 
 ### Tests (main cases)

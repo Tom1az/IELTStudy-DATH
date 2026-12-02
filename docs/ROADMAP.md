@@ -30,7 +30,7 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 | Autosave storage | `quiz_attempts.draft_answers` (jsonb: questionId → answer + savedAt) and `draft_saved_at`. Submit and time-up grade from it; `question_responses` still only holds submitted answers | Decided (2026-11-24) | Backlog |
 | Backlog API shapes | Follow the shapes the frontend already calls (`/instructor/submissions…`, `{ token, password }` for reset, `{ entries }` for the audit log) | Decided (2026-11-24) | Backlog |
 | List paging | `q`, `page`, `pageSize` (default 20, max 100, 400 above) with `{ page, pageSize, total, totalPages }` next to the list | Decided (2026-11-24) | Backlog |
-| UI design | Figma file "DATH": sidebar learner layout, Plus Jakarta Sans, palette Celtic Blue / Ivory / Drab Dark Brown / Vanilla, Tea Green used sparingly (`docs/plans/phase-4-frontend.md`) | Decided | Phase 4 |
+| UI design | Figma file "DATH": sidebar learner layout, Plus Jakarta Sans, palette Celtic Blue / Ivory / Drab Dark Brown / Vanilla, Tea Green used sparingly (`docs/archive/phase-4-frontend.md`) | Decided | Phase 4 |
 
 ## Phase 0 — Harness and repo foundation (~1 day)
 
@@ -59,14 +59,14 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 
 ## Phase 2 — Core backend APIs (spec weeks 41–43)
 
-- [x] OpenAPI contract written first for each module (`backend/src/docs/openapi.yaml` v0.2.0; plan and outcome in `docs/plans/phase-2-core-apis.md`)
+- [x] OpenAPI contract written first for each module (`backend/src/docs/openapi.yaml` v0.2.0; plan and outcome in `docs/archive/phase-2-core-apis.md`)
 - [x] **Gate:** API contract approved (v0.2.0, 2026-10-24)
-- [x] Auth: register, login, JWT, `authenticate`, `authorize(...roles)`, `GET`/`PATCH /me`; tests run against `TEST_DATABASE_URL` (plan and outcome in `docs/plans/phase-2-core-apis.md`)
-- [x] Courses, lessons and media: instructor CRUD, submit for review, admin approve/reject with feedback, learner enroll, lesson progress, passages (plan and outcome in `docs/plans/phase-2-core-apis.md`)
-- [x] Uploads via Supabase Storage signed URLs (plan and outcome in `docs/plans/phase-2-core-apis.md`)
-- [x] Questions and quizzes with skill tagging (plan and outcome in `docs/plans/phase-2-core-apis.md`)
-- [x] Attempts: start, submit, score, log responses (plan and outcome in `docs/plans/phase-2-core-apis.md`)
-- [x] Admin: roles and usage stats (plan and outcome in `docs/plans/phase-2-core-apis.md`)
+- [x] Auth: register, login, JWT, `authenticate`, `authorize(...roles)`, `GET`/`PATCH /me`; tests run against `TEST_DATABASE_URL` (plan and outcome in `docs/archive/phase-2-core-apis.md`)
+- [x] Courses, lessons and media: instructor CRUD, submit for review, admin approve/reject with feedback, learner enroll, lesson progress, passages (plan and outcome in `docs/archive/phase-2-core-apis.md`)
+- [x] Uploads via Supabase Storage signed URLs (plan and outcome in `docs/archive/phase-2-core-apis.md`)
+- [x] Questions and quizzes with skill tagging (plan and outcome in `docs/archive/phase-2-core-apis.md`)
+- [x] Attempts: start, submit, score, log responses (plan and outcome in `docs/archive/phase-2-core-apis.md`)
+- [x] Admin: roles and usage stats (plan and outcome in `docs/archive/phase-2-core-apis.md`)
 
 ## Phase 3 — BKT and recommender
 
@@ -83,10 +83,10 @@ Ported into the backend on 2026-11-24 (`advanced/` removed): BKT, the recommende
 ## Phase 4 — Frontend (parallel, against Prism mocks)
 
 - [ ] **Gate:** Figma or wireframes approved
-- [x] Auth pages (plan and outcome in `docs/plans/phase-4-frontend.md`)
+- [x] Auth pages (plan and outcome in `docs/archive/phase-4-frontend.md`)
 - [ ] Learner: onboarding, diagnostic, dashboard (radar chart, next best step), lesson viewer, quiz player, post-quiz review
-- [x] Instructor Studio: course/lesson/media editor, question authoring with skill tags (plan and outcome in `docs/plans/phase-4-frontend.md`)
-- [x] Admin panel: review queue, user roles, stats (plan and outcome in `docs/plans/phase-4-frontend.md`)
+- [x] Instructor Studio: course/lesson/media editor, question authoring with skill tags (plan and outcome in `docs/archive/phase-4-frontend.md`)
+- [x] Admin panel: review queue, user roles, stats (plan and outcome in `docs/archive/phase-4-frontend.md`)
 
 ## Phase 5 — Interim milestone (week 44)
 
@@ -119,7 +119,7 @@ Required by the course brief (`proposal_VI.md`) but not built yet. Plan each ite
 - [x] Report inappropriate content (brief §4.5). Done 2026-11-24: `content_reports`, `POST /reports`, `/admin/reports` (resolve, dismiss, remove a comment), report buttons on comments, lessons and reviewed questions. new table (schema change), a report button on comments and content, and the admin handling page `/admin/reports` (placeholder today).
 - [x] Admin audit log (brief §4.6). Done 2026-11-24: `admin_audit_logs` written in the same transaction as role changes, (de)activations and course approve/reject/archive; `GET /admin/audit`. new table (schema change), written when an admin changes a role, deactivates a user, or approves, rejects or archives a course. Wire `/admin/audit` (placeholder today).
 - [x] Admin reports (brief §4.6). Done 2026-11-24: `GET /admin/stats` adds `completion` (per approved course and average) and `learning` (score, mastery per category and skill); shown on `/admin`. check that `GET /admin/stats` covers enrolments, completion rate and learning results; add what is missing.
-- [x] Autosave answers while a quiz is open (done 2026-11-24: `PUT`/`GET /attempts/{id}/answers`, `quiz_attempts.draft_answers`; the time limit grades the answers saved before the deadline): the time limit now closes an unsubmitted attempt with score 0 and cannot tell when answers were given (`docs/plans/phase-2-core-apis.md`, "Server-side quiz time limit"). Needs a column or table (schema change).
+- [x] Autosave answers while a quiz is open (done 2026-11-24: `PUT`/`GET /attempts/{id}/answers`, `quiz_attempts.draft_answers`; the time limit grades the answers saved before the deadline): the time limit now closes an unsubmitted attempt with score 0 and cannot tell when answers were given (`docs/archive/phase-2-core-apis.md`, "Server-side quiz time limit"). Needs a column or table (schema change).
 - [x] BKT and recommender integration into the core app (done 2026-11-24): the existing Phase 3 tasks cover it. Port or adapt `advanced/` to the Prisma schema and JWT, add `mastery_history` if needed, and call it from `submitAttempt`.
   - **Decision (2026-11-01):** until the interim report, BKT and the recommender stay in `advanced/`, a separate service on port 4001 that shares the database and `JWT_SECRET`, and the backend calls it through `services/advanced-client.ts` (fails soft). After the interim, port it into `backend/src/services/` (`bkt.ts`, `recommender.ts`, `gating.ts`) and run the mastery update inside the submit transaction. Why: one Prisma schema instead of a copy, no duplicated auth/JWT code, an atomic update, no extra HTTP hop, one server to deploy, and a failure is visible instead of swallowed. When ported, remove `ADVANCED_SERVICE_URL` and `advanced-client.ts`, and add the code to the backend tests and CI. Mention this as a known limitation and planned step in the interim report.
 
@@ -140,6 +140,15 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] EdNet calibration in `ml/fit_bkt.py` (`--ednet-kt1`, `--ednet-questions`), as the proposal plans; tested on a synthetic data set in the EdNet-KT1 layout
 - [ ] Download EdNet-KT1 + EdNet-Contents into `ml/data/`, run the calibrated fit and commit the new parameters (both JSON files)
 - [ ] Disclose AI assistance in the final report (brief §6)
+
+## Restructure (2026-12-02)
+
+- [x] Repaired the `develop` merges: the API did not start (duplicate declaration in the audit service), the typecheck failed in backend and frontend, and the frontend rendered mock copies of features next to the real ones
+- [x] Backend organised by feature: `src/modules/<feature>/` (routes, schemas, controller, service, tests) and `src/shared/`
+- [x] One adaptive router and controller; request schemas next to their routes; BKT and recommender code split into named steps
+- [x] Frontend components grouped like the modules (`learning/`, `community/`); mock data removed
+- [x] Old planning documents moved to `docs/archive/`; the mock database dump removed (`npm run seed:demo` replaces it)
+- [x] READMEs rewritten (root, backend, frontend, ml)
 
 ## Verification
 

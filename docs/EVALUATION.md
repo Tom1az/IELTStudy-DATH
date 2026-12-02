@@ -87,7 +87,7 @@ The first request after the service wakes takes about a minute.
 
 | Suite | Count | Command |
 | --- | --- | --- |
-| Backend unit + integration (real Postgres) | 257 tests, 27 files | `cd backend && npm test` |
+| Backend unit + integration (real Postgres) | 271 tests, 29 files | `cd backend && npm test` |
 | Frontend unit | 18 tests | `cd frontend && npm test` |
 | End-to-end (Playwright, desktop + mobile) | 14 tests | `cd frontend && npm run test:e2e` (backend running, seed loaded, `RATE_LIMIT_DISABLED=1`) |
 
