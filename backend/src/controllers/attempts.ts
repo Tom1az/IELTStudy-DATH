@@ -1,17 +1,21 @@
 import type { Request, Response } from "express";
-import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { buildAttemptResult, buildAttemptSummaries, toAttempt } from "../services/attempt-views.ts";
-import { buildAttemptOutcome } from "../services/attempt-outcome.ts";
 import {
   closeAttemptIfTimeIsUp,
   findOwnAttempt,
+  getDraftAnswers,
+  saveDraftAnswers,
   startOrResumeAttempt,
   submitAttempt,
 } from "../services/attempts.ts";
+import type { Answer } from "../services/grading.ts";
 import type { SubmittedResponse } from "../services/attempts.ts";
 import { buildQuiz } from "../services/quiz-views.ts";
 import { httpError } from "../utils/http-error.ts";
+import { pageMeta, pageWindow } from "../utils/pagination.ts";
+import type { PageQuery } from "../utils/pagination.ts";
+import { allOf } from "../utils/where.ts";
 
 const orm = db.orm.public;
 
@@ -29,7 +33,8 @@ const startAttempt = async (req: Request, res: Response) => {
   });
 };
 
-// Grades my answers and returns the full result for the post-quiz review
+// Grades my answers, updates my mastery and recommendations, and returns the full result for
+// the post-quiz review
 const submitMyAttempt = async (req: Request, res: Response) => {
   const attempt = await findOwnAttempt(req.value!.params!.attemptId, req.user!);
   const { responses }: { responses: SubmittedResponse[] } = req.value!.body;
@@ -40,11 +45,8 @@ const submitMyAttempt = async (req: Request, res: Response) => {
 
   // The BKT mastery update already ran inside this transaction (services/attempts.ts)
   const closed = await submitAttempt(attempt, responses);
-  const result = await buildAttemptResult(closed);
-  const outcome = await buildAttemptOutcome(closed);
-
   return res.status(200).json({
-    result: { ...result, ...outcome },
+    result: await buildAttemptResult(closed),
     message: "Attempt submitted",
   });
 };
@@ -56,32 +58,56 @@ const getAttempt = async (req: Request, res: Response) => {
   if (await closeAttemptIfTimeIsUp(attempt)) {
     attempt = await findOwnAttempt(attempt.attemptId, req.user!);
   }
-  const result = await buildAttemptResult(attempt);
-
-  // A submitted attempt carries the skill changes stored at submit time; buildAttemptOutcome reads
-  // them back so the post-quiz review shows them again. An attempt with nothing stored (submitted
-  // before the port) is processed now, once.
-  const outcome = await buildAttemptOutcome(attempt);
-
   return res.status(200).json({
-    result: { ...result, ...outcome },
+    result: await buildAttemptResult(attempt),
     message: "Attempt",
   });
 };
 
-// My attempt history, newest first, optionally for one quiz
+// Autosave: the answers on my open attempt
+const putDraftAnswers = async (req: Request, res: Response) => {
+  const attempt = await findOwnAttempt(req.value!.params!.attemptId, req.user!);
+  const { responses }: { responses: Array<{ questionId: number; answer: Answer }> } = req.value!.body;
+  const savedAt = await saveDraftAnswers(attempt, responses);
+  return res.status(200).json({ savedAt, message: "Answers saved" });
+};
+
+const getMyDraftAnswers = async (req: Request, res: Response) => {
+  const attempt = await findOwnAttempt(req.value!.params!.attemptId, req.user!);
+  return res.status(200).json({ ...(await getDraftAnswers(attempt)), message: "Saved answers" });
+};
+
+// My attempt history, newest first, one page at a time, optionally for one quiz or status
 const listMyAttempts = async (req: Request, res: Response) => {
   const userId = req.user!.userId;
-  const { quizId }: { quizId?: number } = req.value!.query ?? {};
+  const {
+    quizId,
+    status,
+    ...paging
+  }: { quizId?: number; status?: "in_progress" | "completed" } & PageQuery = req.value!.query;
 
-  const query =
-    quizId === undefined
-      ? orm.QuizAttempts.where({ userId })
-      : orm.QuizAttempts.where((a) => and(a.userId.eq(userId), a.quizId.eq(quizId)));
-  const rows = await query.orderBy([(a) => a.startedAt.desc(), (a) => a.attemptId.desc()]).all();
+  // Only the filters that were given go into the WHERE clause
+  const query = orm.QuizAttempts.where((a) =>
+    allOf(
+      a.userId.eq(userId),
+      quizId !== undefined && a.quizId.eq(quizId),
+      status === "completed" && a.completedAt.isNotNull(),
+      status === "in_progress" && a.completedAt.isNull(),
+    ),
+  );
+  const { limit, offset } = pageWindow(paging);
+  const [{ count }, rows] = await Promise.all([
+    query.aggregate((agg) => ({ count: agg.count() })),
+    query
+      .orderBy([(a) => a.startedAt.desc(), (a) => a.attemptId.desc()])
+      .limit(limit)
+      .offset(offset)
+      .all(),
+  ]);
 
   return res.status(200).json({
     attempts: await buildAttemptSummaries(rows),
+    ...pageMeta(count, paging),
     message: "My attempts",
   });
 };
@@ -90,5 +116,7 @@ export default {
   startAttempt,
   submitMyAttempt,
   getAttempt,
+  putDraftAnswers,
+  getMyDraftAnswers,
   listMyAttempts,
 };

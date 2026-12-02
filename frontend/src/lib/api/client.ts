@@ -82,19 +82,9 @@ export async function backendRequest<T>(method: Method, path: string, body?: unk
 }
 
 /**
- * For features the frontend has a page for but the backend does not build yet
- * (see docs/plans/phase-4-frontend.md). These reject with a clear message instead
- * of calling a route that does not exist.
- */
-export function notAvailable(feature: string): Promise<never> {
-  return Promise.reject(new ApiError(501, "NOT_AVAILABLE", `${feature} is not available yet.`));
-}
-
-/**
- * True when a call failed because the endpoint isn't there yet (or the service behind it
- * is down), rather than because of something the user did. A page can then show its
- * "not available yet" card instead of an error, and start working on its own the day the
- * route ships. A 400/401/403/409 is a real answer and is never swallowed here.
+ * True when a call failed because the server couldn't be reached or answered 404/5xx, rather
+ * than because of something the user did. The quiz autosave then keeps the answers in this
+ * browser. A 400/401/403/409 is a real answer and is never swallowed here.
  */
 export function isMissingEndpoint(e: unknown): boolean {
   if (e instanceof ApiError) return e.status === 404 || e.status === 501 || e.status >= 502;
@@ -102,12 +92,34 @@ export function isMissingEndpoint(e: unknown): boolean {
   return e instanceof TypeError;
 }
 
-/** Runs a call that may hit an endpoint the backend hasn't built yet; `null` means "not there". */
+/** Runs a call that may fail for lack of a server (offline, deploy in progress); `null` means "not reached". */
 export async function optional<T>(call: () => Promise<T>): Promise<T | null> {
   try {
     return await call();
   } catch (e) {
     if (isMissingEndpoint(e)) return null;
     throw e;
+  }
+}
+
+/** The `PageMeta` the backend puts next to every paged list. */
+export interface PageMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+/**
+ * Reads every page of a paged list endpoint (the backend allows at most 100 rows a page).
+ * For screens that need the whole list, e.g. to compute best scores over all my attempts.
+ */
+export async function fetchAllPages<T>(path: string, key: string): Promise<T[]> {
+  const rows: T[] = [];
+  const sep = path.includes("?") ? "&" : "?";
+  for (let page = 1; ; page++) {
+    const res = await backendRequest<PageMeta & Record<string, unknown>>("GET", `${path}${sep}page=${page}&pageSize=100`);
+    rows.push(...((res[key] as T[]) ?? []));
+    if (page >= res.totalPages) return rows;
   }
 }

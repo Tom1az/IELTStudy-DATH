@@ -1,5 +1,6 @@
 import Joi from "joi";
 import type { NextFunction, Request, Response } from "express";
+import { pageQuery, searchQuery } from "./pagination.ts";
 
 // The contract's 400 shape: `{ error: { message, details } }`, one detail per invalid field.
 // `abortEarly: false` makes Joi report every invalid field, not just the first one.
@@ -170,6 +171,15 @@ const schemas = {
     password: Joi.string().required(),
   }),
 
+  forgotPasswordSchema: Joi.object().keys({
+    email: email.required(),
+  }),
+
+  resetPasswordSchema: Joi.object().keys({
+    token: Joi.string().trim().min(1).max(200).required(),
+    password: Joi.string().min(8).max(72, "utf8").required(),
+  }),
+
   profileUpdateSchema: Joi.object()
     .keys({
       fullName,
@@ -182,6 +192,18 @@ const schemas = {
     role: userRole,
     // Joi turns the query strings "true" and "false" into booleans
     isActive: Joi.boolean(),
+    ...searchQuery,
+    ...pageQuery,
+  }),
+
+  evaluationQuerySchema: Joi.object().keys({
+    seed: Joi.number().integer().min(1).max(1_000_000).default(42),
+    learners: Joi.number().integer().min(20).max(500).default(200),
+  }),
+
+  auditQuerySchema: Joi.object().keys({
+    action: Joi.string().trim().max(64),
+    actorId: Joi.number().integer().positive(),
   }),
 
   adminUserUpdateSchema: Joi.object()
@@ -216,10 +238,14 @@ const schemas = {
 
   catalogQuerySchema: Joi.object().keys({
     level: courseLevel,
+    ...searchQuery,
+    ...pageQuery,
   }),
 
   courseStatusQuerySchema: Joi.object().keys({
     status: courseStatus,
+    ...searchQuery,
+    ...pageQuery,
   }),
 
   // ----- Lessons -----
@@ -336,8 +362,74 @@ const schemas = {
       .required(),
   }),
 
+  // Autosave: every answered question each time; remainingSeconds is accepted and ignored
+  draftAnswersSchema: Joi.object().keys({
+    responses: Joi.array()
+      .items(
+        Joi.object().keys({
+          questionId: Joi.number().integer().positive().required(),
+          answer: learnerAnswer.required(),
+        }),
+      )
+      .max(200)
+      .unique("questionId")
+      .required(),
+    remainingSeconds: Joi.number().allow(null),
+  }),
+
   myAttemptsQuerySchema: Joi.object().keys({
     quizId: Joi.number().integer().positive(),
+    status: Joi.string().valid("in_progress", "completed"),
+    ...pageQuery,
+  }),
+
+  // ----- Grading -----
+  submissionsQuerySchema: Joi.object().keys({
+    courseId: Joi.number().integer().positive(),
+    quizId: Joi.number().integer().positive(),
+  }),
+
+  feedbackInputSchema: Joi.object().keys({
+    comment: Joi.string().trim().max(5000).allow("").required(),
+    totalScore: Joi.number().integer().min(0).allow(null),
+  }),
+
+  // ----- Discussion and reports -----
+  commentListQuerySchema: Joi.object().keys({
+    ...pageQuery,
+  }),
+
+  commentInputSchema: Joi.object().keys({
+    body: Joi.string().trim().min(1).max(2000).required(),
+    parentId: Joi.number().integer().positive().allow(null),
+  }),
+
+  commentUpdateSchema: Joi.object().keys({
+    body: Joi.string().trim().min(1).max(2000).required(),
+  }),
+
+  reportInputSchema: Joi.object().keys({
+    targetType: Joi.string().valid("comment", "lesson", "question").required(),
+    targetId: Joi.number().integer().positive().required(),
+    reason: Joi.string().trim().min(3).max(1000).required(),
+  }),
+
+  reportListQuerySchema: Joi.object().keys({
+    status: Joi.string().valid("open", "resolved", "dismissed"),
+    targetType: Joi.string().valid("comment", "lesson", "question"),
+    ...pageQuery,
+  }),
+
+  reportUpdateSchema: Joi.object().keys({
+    status: Joi.string().valid("resolved", "dismissed").required(),
+    note: Joi.string().trim().max(1000).allow(""),
+    removeComment: Joi.boolean(),
+  }),
+
+  // ----- Notifications -----
+  notificationsQuerySchema: Joi.object().keys({
+    unread: Joi.boolean(),
+    ...pageQuery,
   }),
 
   // ----- Uploads -----

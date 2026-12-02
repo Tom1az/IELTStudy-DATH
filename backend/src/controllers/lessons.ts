@@ -2,11 +2,9 @@ import type { Request, Response } from "express";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
-import { assertLessonUnlocked, computeCourseLessonGates } from "../services/gating.ts";
-import { assertCanStudyLesson } from "../services/study-access.ts";
+import { assertCanOpenLesson, computeCourseLessonGates } from "../services/gating.ts";
 import { buildLessonDetail, buildLessons, toProgress } from "../services/course-views.ts";
 import {
-  // assertCanStudy,
   assertCourseOwner,
   assertEditable,
   findVisibleCourse,
@@ -43,7 +41,7 @@ const listLessons = async (req: Request, res: Response) => {
 
   const lessons = await buildLessons(rows, req.user!);
 
-  // Phase 3: services/gating.ts decides which lessons this learner has unlocked yet
+  // Which lessons this learner has unlocked yet (services/gating.ts)
   if (req.user!.role === "learner") {
     const gates = await computeCourseLessonGates(req.user!.userId, course.courseId);
     return res.status(200).json({
@@ -102,8 +100,7 @@ const createLesson = async (req: Request, res: Response) => {
 
 const getLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
-  await assertCanStudyLesson(course, lesson, req.user!);
-  await assertLessonUnlocked(lesson, req.user!);
+  await assertCanOpenLesson(lesson, course, req.user!);
 
   return res.status(200).json({
     lesson: await buildLessonDetail(lesson, req.user!),
@@ -240,7 +237,7 @@ const updateEnrollmentCompletion = async (userId: number, courseId: number) => {
 const setLessonProgress = async (req: Request, res: Response) => {
   const userId = req.user!.userId;
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
-  await assertCanStudyLesson(course, lesson, req.user!);  await assertLessonUnlocked(lesson, req.user!);
+  await assertCanOpenLesson(lesson, course, req.user!);
 
   const { status }: { status: "in_progress" | "completed" } = req.value!.body;
 

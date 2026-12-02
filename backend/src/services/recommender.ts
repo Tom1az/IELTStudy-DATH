@@ -1,92 +1,69 @@
+// Recommender (formula decided 2026-11-24; full text in openapi.yaml, GET /recommendations).
+// For each weak skill (mastery < 0.65) it ranks the unlocked lessons tagged with it, keeps the
+// top 3 with a diversity penalty, and logs them in `recommendations` (for Precision@3 / MRR).
+// Core lessons come only from courses the learner is enrolled in; remedial lessons from any
+// approved course, because any learner may open those.
+import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
 import { httpError } from "../utils/http-error.ts";
-import { MASTERY_THRESHOLD } from "../config/bkt-params.ts";
+import { MASTERY_THRESHOLD } from "./bkt-params.ts";
 import { gateCourseLessons } from "./gating.ts";
 import { lockLearner } from "./learner-lock.ts";
 
-const orm = db.orm.public;
 type Orm = typeof db.orm.public;
 
-export type RecommendationView = {
+type RecommendationRow = {
   recommendationId: number;
-  type: "lesson" | "quiz";
-  lesson: {
-    lessonId: number;
-    title: string;
-    courseId: number;
-    courseTitle: string;
-    isEnrolled: boolean;
-  } | null;
-  quiz: {
-    quizId: number;
-    title: string;
-  } | null;
-  skill: {
-    skillId: number;
-    skillCode: string;
-    name: string;
-  };
+  userId: number;
+  lessonId: number | null;
+  quizId: number | null;
+  skillId: number;
   masteryProb: number;
   rank: number;
   score: number;
   rationale: string;
+  sourceAttemptId: number | null;
   createdAt: Temporal.Instant;
   clickedAt: Temporal.Instant | null;
 };
 
-const getPreferredLevel = (targetBand: number | null): "beginner" | "intermediate" | "advanced" => {
+export const TOP_K = 3;
+
+const preferredLevel = (targetBand: number | null): "beginner" | "intermediate" | "advanced" => {
   if (targetBand === null || targetBand < 6.0) return "beginner";
   if (targetBand < 7.0) return "intermediate";
   return "advanced";
 };
 
 const cosineSimilarity = (
-  needMap: Map<number, number>,
-  itemSkills: Array<{ skillId: number; weight: number }>,
+  need: Map<number, number>,
+  tags: Array<{ skillId: number; weight: number }>,
 ): number => {
-  if (needMap.size === 0 || itemSkills.length === 0) return 0;
-
+  if (need.size === 0 || tags.length === 0) return 0;
   let dot = 0;
-  let itemNormSq = 0;
-  for (const tag of itemSkills) {
-    const need = needMap.get(tag.skillId) ?? 0;
-    dot += need * tag.weight;
-    itemNormSq += tag.weight * tag.weight;
+  let tagNormSq = 0;
+  for (const tag of tags) {
+    dot += (need.get(tag.skillId) ?? 0) * tag.weight;
+    tagNormSq += tag.weight * tag.weight;
   }
-
   let needNormSq = 0;
-  for (const val of needMap.values()) {
-    needNormSq += val * val;
-  }
-
-  const denom = Math.sqrt(needNormSq) * Math.sqrt(itemNormSq);
+  for (const value of need.values()) needNormSq += value * value;
+  const denom = Math.sqrt(needNormSq) * Math.sqrt(tagNormSq);
   return denom > 0 ? dot / denom : 0;
 };
 
-// One attempt gets one batch of recommendations, however many requests ask for it at once: the
-// transaction holds the learner's lock, so a parallel request finds the rows saved here.
-export const generateRecommendationsForLearner = async (
+// Builds and saves one batch. Runs inside the caller's transaction, which holds the learner's
+// lock. An attempt gets one batch only: a second call for the same attempt returns the first.
+export const generateRecommendationRows = async (
+  orm: Orm,
   userId: number,
-  options: { sourceAttemptId?: number } = {},
-): Promise<RecommendationView[]> => {
-  const rows = await db.transaction(async (tx) => {
-    await lockLearner(tx, userId);
-    return generateRows(tx.orm.public, userId, options.sourceAttemptId);
-  });
-  return buildRecommendationViews(rows);
-};
-
-const generateRows = async (orm: Orm, userId: number, sourceAttemptId: number | undefined) => {
+  sourceAttemptId?: number,
+): Promise<RecommendationRow[]> => {
   if (sourceAttemptId !== undefined) {
-    const existingForAttempt = await orm.Recommendations.where({
-      userId,
-      sourceAttemptId,
-    })
+    const existing = await orm.Recommendations.where({ userId, sourceAttemptId })
       .orderBy((r) => r.rank.asc())
       .all();
-    if (existingForAttempt.length > 0) {
-      return existingForAttempt;
-    }
+    if (existing.length > 0) return existing;
   }
 
   const user = await orm.Users.first({ userId });
@@ -95,238 +72,216 @@ const generateRows = async (orm: Orm, userId: number, sourceAttemptId: number | 
   const masteryRows = await orm.UserSkillMastery.where({ userId })
     .include("skill", (s) => s.select("skillId", "skillCode", "name", "category"))
     .all();
-
-  if (masteryRows.length === 0) return [];
-
   const weakSkills = masteryRows
     .filter((m) => m.skill !== null && m.masteryProb < MASTERY_THRESHOLD)
     .sort((a, b) => a.masteryProb - b.masteryProb);
-
   if (weakSkills.length === 0) return [];
 
-  const emphasizedSkillIds = new Set<number>();
+  // Skills in the quiz just taken get a boost: the learner is working on them right now
+  const emphasized = new Set<number>();
   if (sourceAttemptId !== undefined) {
     const attempt = await orm.QuizAttempts.first({ attemptId: sourceAttemptId });
     if (attempt) {
-      const qLinks = await orm.QuizQuestions.where({ quizId: attempt.quizId }).all();
-      const qIds = qLinks.map((l) => l.questionId);
-      if (qIds.length > 0) {
-        const qSkills = await orm.QuestionSkills.where((qs) => qs.questionId.in(qIds)).all();
-        for (const qs of qSkills) emphasizedSkillIds.add(qs.skillId);
+      const links = await orm.QuizQuestions.where({ quizId: attempt.quizId }).all();
+      if (links.length > 0) {
+        const tags = await orm.QuestionSkills.where((qs) =>
+          qs.questionId.in(links.map((l) => l.questionId)),
+        ).all();
+        for (const tag of tags) emphasized.add(tag.skillId);
       }
     }
   }
 
-  const needMap = new Map<number, number>();
-  const weakSkillById = new Map<
-    number,
-    { skillId: number; skillCode: string; name: string; masteryProb: number }
-  >();
-
-  for (const w of weakSkills) {
-    const gap = Math.max(0.01, MASTERY_THRESHOLD - w.masteryProb);
-    const boost = emphasizedSkillIds.has(w.skillId) ? 1.25 : 1.0;
-    needMap.set(w.skillId, gap * boost);
-    weakSkillById.set(w.skillId, {
-      skillId: w.skillId,
-      skillCode: w.skill!.skillCode,
-      name: w.skill!.name,
-      masteryProb: w.masteryProb,
-    });
+  const need = new Map<number, number>();
+  const weakById = new Map<number, { skillId: number; name: string; masteryProb: number }>();
+  for (const weak of weakSkills) {
+    const gap = Math.max(0.01, MASTERY_THRESHOLD - weak.masteryProb);
+    need.set(weak.skillId, gap * (emphasized.has(weak.skillId) ? 1.25 : 1));
+    weakById.set(weak.skillId, { skillId: weak.skillId, name: weak.skill!.name, masteryProb: weak.masteryProb });
   }
 
-  const approvedCourses = await orm.Courses.where({ status: "approved" }).all();
-  if (approvedCourses.length === 0) return [];
-  const courseById = new Map(approvedCourses.map((c) => [c.courseId, c]));
-  const approvedCourseIds = approvedCourses.map((c) => c.courseId);
+  const courses = await orm.Courses.where({ status: "approved" }).all();
+  if (courses.length === 0) return [];
+  const courseById = new Map(courses.map((c) => [c.courseId, c]));
+  const courseIds = courses.map((c) => c.courseId);
 
-  const [lessons, enrollments, progresses] = await Promise.all([
-    orm.Lessons.where((l) => l.courseId.in(approvedCourseIds)).all(),
+  const [lessons, enrollments, progress] = await Promise.all([
+    orm.Lessons.where((l) => l.courseId.in(courseIds)).all(),
     orm.Enrollments.where({ userId }).all(),
     orm.LessonProgress.where({ userId }).all(),
   ]);
-
   if (lessons.length === 0) return [];
-  const lessonIds = lessons.map((l) => l.lessonId);
-  const lessonSkills = await orm.LessonSkills.where((ls) => ls.lessonId.in(lessonIds)).all();
+  const lessonSkills = await orm.LessonSkills.where((ls) =>
+    ls.lessonId.in(lessons.map((l) => l.lessonId)),
+  ).all();
 
-  const skillsByLesson = new Map<number, Array<{ skillId: number; weight: number }>>();
+  const tagsByLesson = new Map<number, Array<{ skillId: number; weight: number }>>();
   for (const ls of lessonSkills) {
-    const list = skillsByLesson.get(ls.lessonId) ?? [];
+    const list = tagsByLesson.get(ls.lessonId) ?? [];
     list.push({ skillId: ls.skillId, weight: ls.weight });
-    skillsByLesson.set(ls.lessonId, list);
+    tagsByLesson.set(ls.lessonId, list);
   }
-
-  const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
-  const completedLessonIds = new Set(
-    progresses.filter((p) => p.status === "completed").map((p) => p.lessonId),
-  );
+  const enrolled = new Set(enrollments.map((e) => e.courseId));
+  const completed = new Set(progress.filter((p) => p.status === "completed").map((p) => p.lessonId));
 
   // A locked lesson can't be opened, so recommending it would be a dead end
   const masteryBySkill = new Map(masteryRows.map((m) => [m.skillId, m.masteryProb]));
-  const lockedLessonIds = new Set<number>();
-  for (const courseId of approvedCourseIds) {
-    const courseLessons = lessons.filter((l) => l.courseId === courseId);
+  const locked = new Set<number>();
+  for (const courseId of courseIds) {
     const gates = gateCourseLessons(
-      courseLessons,
-      completedLessonIds,
+      lessons.filter((l) => l.courseId === courseId),
+      completed,
       masteryBySkill,
-      skillsByLesson,
+      tagsByLesson,
     );
-    for (const gate of gates.values()) {
-      if (gate.locked) lockedLessonIds.add(gate.lessonId);
-    }
+    for (const gate of gates.values()) if (gate.locked) locked.add(gate.lessonId);
   }
 
-  const preferredLevel = getPreferredLevel(user.targetBand);
-
+  const level = preferredLevel(user.targetBand);
   type Candidate = {
-    lesson: (typeof lessons)[number];
-    course: (typeof approvedCourses)[number];
-    primarySkill: { skillId: number; skillCode: string; name: string; masteryProb: number };
+    lessonId: number;
+    primary: { skillId: number; name: string; masteryProb: number };
     baseScore: number;
   };
-
   const candidates: Candidate[] = [];
 
   for (const lesson of lessons) {
-    const course = courseById.get(lesson.courseId);
-    if (!course || lockedLessonIds.has(lesson.lessonId)) continue;
+    const course = courseById.get(lesson.courseId)!;
+    if (locked.has(lesson.lessonId)) continue;
+    // A core lesson needs an enrolment, so only enrolled courses' core lessons can be opened
+    if (lesson.kind === "core" && !enrolled.has(course.courseId)) continue;
 
-    const tags = skillsByLesson.get(lesson.lessonId) ?? [];
-    const matchingWeak = tags
-      .map((t) => ({ tag: t, weak: weakSkillById.get(t.skillId) }))
-      .filter((x): x is { tag: typeof tags[number]; weak: NonNullable<typeof x.weak> } => !!x.weak);
+    const tags = tagsByLesson.get(lesson.lessonId) ?? [];
+    const matching = tags
+      .map((tag) => ({ tag, weak: weakById.get(tag.skillId) }))
+      .filter((x): x is { tag: (typeof tags)[number]; weak: NonNullable<typeof x.weak> } => !!x.weak);
+    if (matching.length === 0) continue;
 
-    if (matchingWeak.length === 0) continue;
-
-    matchingWeak.sort(
+    matching.sort(
       (a, b) =>
         (MASTERY_THRESHOLD - b.weak.masteryProb) * b.tag.weight -
         (MASTERY_THRESHOLD - a.weak.masteryProb) * a.tag.weight,
     );
-    const primary = matchingWeak[0]!.weak;
+    const primary = matching[0]!.weak;
 
-    const cosSim = cosineSimilarity(needMap, tags);
-    const urgency = (MASTERY_THRESHOLD - primary.masteryProb) / MASTERY_THRESHOLD;
-    const remedialBonus = lesson.kind === "remedial" ? 0.20 : 0.05;
-    const levelBonus = course.targetLevel === preferredLevel ? 0.10 : 0.0;
-    const enrolledBonus = enrolledCourseIds.has(course.courseId) ? 0.08 : 0.0;
-    const postQuizBonus = emphasizedSkillIds.has(primary.skillId) ? 0.12 : 0.0;
-    const repeatPenalty = completedLessonIds.has(lesson.lessonId) ? -0.35 : 0.0;
-
-    const rawScore =
-      0.50 * cosSim +
-      0.25 * urgency +
-      remedialBonus +
-      levelBonus +
-      enrolledBonus +
-      postQuizBonus +
-      repeatPenalty;
+    const raw =
+      0.5 * cosineSimilarity(need, tags) +
+      0.25 * ((MASTERY_THRESHOLD - primary.masteryProb) / MASTERY_THRESHOLD) +
+      (lesson.kind === "remedial" ? 0.2 : 0.05) +
+      (course.targetLevel === level ? 0.1 : 0) +
+      (enrolled.has(course.courseId) ? 0.08 : 0) +
+      (emphasized.has(primary.skillId) ? 0.12 : 0) +
+      (completed.has(lesson.lessonId) ? -0.35 : 0);
 
     candidates.push({
-      lesson,
-      course,
-      primarySkill: primary,
-      baseScore: Math.max(0.01, Math.min(0.99, Math.round(rawScore * 100) / 100)),
+      lessonId: lesson.lessonId,
+      primary,
+      baseScore: Math.max(0.01, Math.min(0.99, Math.round(raw * 100) / 100)),
     });
   }
 
-  const selected: Array<Candidate & { finalScore: number; rank: number; rationale: string }> = [];
+  // Greedy top 3, with a penalty for a skill already picked so the list covers several skills
+  const picked: Array<Candidate & { finalScore: number }> = [];
   const usedSkills = new Set<number>();
   const pool = [...candidates];
-
-  while (selected.length < 3 && pool.length > 0) {
+  while (picked.length < TOP_K && pool.length > 0) {
     let bestIdx = 0;
-    let bestAdjusted = -Infinity;
-
+    let bestScore = -Infinity;
     for (let i = 0; i < pool.length; i++) {
-      const cand = pool[i]!;
-      const diversityPenalty = usedSkills.has(cand.primarySkill.skillId) ? 0.15 : 0;
-      const adjusted = cand.baseScore - diversityPenalty;
-      if (adjusted > bestAdjusted) {
-        bestAdjusted = adjusted;
+      const adjusted = pool[i]!.baseScore - (usedSkills.has(pool[i]!.primary.skillId) ? 0.15 : 0);
+      if (adjusted > bestScore) {
+        bestScore = adjusted;
         bestIdx = i;
       }
     }
-
-    const picked = pool.splice(bestIdx, 1)[0]!;
-    usedSkills.add(picked.primarySkill.skillId);
-
-    const finalScore = Math.max(0.01, Math.round(bestAdjusted * 100) / 100);
-    const probFormatted = picked.primarySkill.masteryProb.toFixed(2);
-    const rationale = `Recommended because your mastery of '${picked.primarySkill.name}' is ${probFormatted}, below ${MASTERY_THRESHOLD}.`;
-
-    selected.push({
-      ...picked,
-      finalScore,
-      rank: selected.length + 1,
-      rationale,
-    });
+    const [choice] = pool.splice(bestIdx, 1);
+    usedSkills.add(choice!.primary.skillId);
+    picked.push({ ...choice!, finalScore: Math.max(0.01, Math.round(bestScore * 100) / 100) });
   }
 
-  if (selected.length === 0) return [];
-
-  const createdRows = [];
-  for (const item of selected) {
-    const row = await orm.Recommendations.create({
-      userId,
-      skillId: item.primarySkill.skillId,
-      lessonId: item.lesson.lessonId,
-      quizId: null,
-      sourceAttemptId: sourceAttemptId ?? null,
-      masteryProb: item.primarySkill.masteryProb,
-      rank: item.rank,
-      score: item.finalScore,
-      rationale: item.rationale,
-    });
-    createdRows.push(row);
+  const rows: RecommendationRow[] = [];
+  for (const [index, item] of picked.entries()) {
+    rows.push(
+      await orm.Recommendations.create({
+        userId,
+        skillId: item.primary.skillId,
+        lessonId: item.lessonId,
+        quizId: null,
+        sourceAttemptId: sourceAttemptId ?? null,
+        masteryProb: item.primary.masteryProb,
+        rank: index + 1,
+        score: item.finalScore,
+        rationale: `Recommended because your mastery of '${item.primary.name}' is ${item.primary.masteryProb.toFixed(2)}, below ${MASTERY_THRESHOLD}.`,
+      }),
+    );
   }
-
-  return createdRows;
+  return rows;
 };
 
-// The newest batch, without the items that no longer apply. A batch is what one generation saved,
-// so rows are newest first and the batch ends where the source attempt changes.
-export const getLatestRecommendations = async (userId: number): Promise<RecommendationView[]> => {
-  // Three independent reads, one round trip instead of three (the p95 < 300 ms target is mostly
-  // database round trips when Postgres is remote, e.g. Supabase)
-  const [masteryRows, rows, progressRows] = await Promise.all([
-    orm.UserSkillMastery.where({ userId }).all(),
-    orm.Recommendations.where({ userId })
-      .orderBy((r) => r.recommendationId.desc())
-      .all(),
-    orm.LessonProgress.where({ userId, status: "completed" }).all(),
-  ]);
-  if (masteryRows.length === 0) return [];
-  if (rows.length === 0) return generateRecommendationsForLearner(userId);
+// A new batch outside a submit (GET /recommendations with nothing current)
+const generateInOwnTransaction = async (userId: number) => {
+  const rows = await db.transaction(async (tx) => {
+    await lockLearner(tx, userId);
+    return generateRecommendationRows(tx.orm.public, userId);
+  });
+  return buildRecommendationViews(rows);
+};
 
-  const latestBatch: typeof rows = [];
-  const seenRanks = new Set<number>();
+// GET /recommendations: the newest batch, without the items that no longer apply (the skill was
+// mastered since, or the lesson was completed after it was recommended). If nothing is left, a
+// new batch is made. A batch is the rows of one generation: newest first, until the source
+// attempt changes or a rank repeats.
+export const getLatestRecommendations = async (userId: number) => {
+  const orm = db.orm.public;
+  const masteryRows = await orm.UserSkillMastery.where({ userId }).all();
+  if (masteryRows.length === 0) return [];
+
+  const rows = await orm.Recommendations.where({ userId })
+    .orderBy((r) => r.recommendationId.desc())
+    .limit(TOP_K * 4)
+    .all();
+  if (rows.length === 0) return generateInOwnTransaction(userId);
+
+  const batch: RecommendationRow[] = [];
+  const ranks = new Set<number>();
   for (const row of rows) {
-    if (row.sourceAttemptId !== rows[0]!.sourceAttemptId || seenRanks.has(row.rank)) break;
-    seenRanks.add(row.rank);
-    latestBatch.push(row);
+    if (row.sourceAttemptId !== rows[0]!.sourceAttemptId || ranks.has(row.rank)) break;
+    ranks.add(row.rank);
+    batch.push(row);
   }
 
   const masteryBySkill = new Map(masteryRows.map((m) => [m.skillId, m.masteryProb]));
-  const completedAtByLesson = new Map(progressRows.map((p) => [p.lessonId, p.completedAt]));
+  const lessonIds = batch.map((r) => r.lessonId).filter((id): id is number => id !== null);
+  const progress =
+    lessonIds.length > 0
+      ? await orm.LessonProgress.where((p) =>
+          and(p.userId.eq(userId), p.lessonId.in(lessonIds), p.completedAt.isNotNull()),
+        ).all()
+      : [];
+  const completedAt = new Map(progress.map((p) => [p.lessonId, p.completedAt!]));
 
-  // A skill can be mastered since, and a lesson finished since. A lesson finished before the
-  // recommendation was made stays: the recommender chose to repeat it.
-  const stillValid = latestBatch.filter((row) => {
+  const stillValid = batch.filter((row) => {
     if ((masteryBySkill.get(row.skillId) ?? 0) >= MASTERY_THRESHOLD) return false;
-    const completedAt = row.lessonId !== null ? completedAtByLesson.get(row.lessonId) : null;
-    return !completedAt || Temporal.Instant.compare(completedAt, row.createdAt) < 0;
+    const done = row.lessonId !== null ? completedAt.get(row.lessonId) : undefined;
+    // A lesson finished before the recommendation was made stays: the recommender chose to repeat it
+    return !done || Temporal.Instant.compare(done, row.createdAt) < 0;
   });
-
-  if (stillValid.length === 0) return generateRecommendationsForLearner(userId);
+  if (stillValid.length === 0) return generateInOwnTransaction(userId);
 
   stillValid.sort((a, b) => a.rank - b.rank);
   return buildRecommendationViews(stillValid);
 };
 
+// The recommendations an attempt produced, for its result page
+export const getAttemptRecommendations = async (userId: number, attemptId: number) => {
+  const rows = await db.orm.public.Recommendations.where({ userId, sourceAttemptId: attemptId })
+    .orderBy((r) => r.rank.asc())
+    .all();
+  return buildRecommendationViews(rows);
+};
+
 export const markRecommendationClicked = async (recommendationId: number, userId: number) => {
+  const orm = db.orm.public;
   const rec = await orm.Recommendations.first({ recommendationId });
   if (!rec) {
     throw httpError(404, "Recommendation not found");
@@ -335,59 +290,40 @@ export const markRecommendationClicked = async (recommendationId: number, userId
     throw httpError(403, "You don't have permission to do this");
   }
   if (rec.clickedAt === null) {
-    await orm.Recommendations.where({ recommendationId }).update({
-      clickedAt: Temporal.Now.instant(),
-    });
+    await orm.Recommendations.where({ recommendationId }).update({ clickedAt: Temporal.Now.instant() });
   }
 };
 
-export const buildRecommendationViews = async (
-  rows: Array<{
-    recommendationId: number;
-    userId: number;
-    lessonId: number | null;
-    quizId: number | null;
-    skillId: number;
-    masteryProb: number;
-    rank: number;
-    score: number;
-    rationale: string;
-    createdAt: Temporal.Instant;
-    clickedAt: Temporal.Instant | null;
-  }>,
-): Promise<RecommendationView[]> => {
+// The contract's Recommendation
+export const buildRecommendationViews = async (rows: RecommendationRow[]) => {
   if (rows.length === 0) return [];
+  const orm = db.orm.public;
 
   const lessonIds = rows.map((r) => r.lessonId).filter((id): id is number => id !== null);
   const quizIds = rows.map((r) => r.quizId).filter((id): id is number => id !== null);
-  const skillIds = rows.map((r) => r.skillId);
-
   const [lessons, quizzes, skills, enrollments] = await Promise.all([
     lessonIds.length > 0 ? orm.Lessons.where((l) => l.lessonId.in(lessonIds)).all() : [],
     quizIds.length > 0 ? orm.Quizzes.where((q) => q.quizId.in(quizIds)).all() : [],
-    skillIds.length > 0 ? orm.Skills.where((s) => s.skillId.in(skillIds)).all() : [],
+    orm.Skills.where((s) => s.skillId.in(rows.map((r) => r.skillId))).all(),
     orm.Enrollments.where({ userId: rows[0]!.userId }).all(),
   ]);
-
   const courseIds = lessons.map((l) => l.courseId);
-  const courses =
-    courseIds.length > 0 ? await orm.Courses.where((c) => c.courseId.in(courseIds)).all() : [];
+  const courses = courseIds.length > 0 ? await orm.Courses.where((c) => c.courseId.in(courseIds)).all() : [];
 
   const courseById = new Map(courses.map((c) => [c.courseId, c]));
   const lessonById = new Map(lessons.map((l) => [l.lessonId, l]));
   const quizById = new Map(quizzes.map((q) => [q.quizId, q]));
   const skillById = new Map(skills.map((s) => [s.skillId, s]));
-  const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
+  const enrolled = new Set(enrollments.map((e) => e.courseId));
 
   return rows.map((row) => {
     const lesson = row.lessonId !== null ? lessonById.get(row.lessonId) : undefined;
     const course = lesson ? courseById.get(lesson.courseId) : undefined;
     const quiz = row.quizId !== null ? quizById.get(row.quizId) : undefined;
     const skill = skillById.get(row.skillId);
-
     return {
       recommendationId: row.recommendationId,
-      type: row.lessonId !== null ? "lesson" : "quiz",
+      type: row.lessonId !== null ? ("lesson" as const) : ("quiz" as const),
       lesson:
         lesson && course
           ? {
@@ -395,15 +331,10 @@ export const buildRecommendationViews = async (
               title: lesson.title,
               courseId: course.courseId,
               courseTitle: course.title,
-              isEnrolled: enrolledCourseIds.has(course.courseId),
+              isEnrolled: enrolled.has(course.courseId),
             }
           : null,
-      quiz: quiz
-        ? {
-            quizId: quiz.quizId,
-            title: quiz.title,
-          }
-          : null,
+      quiz: quiz ? { quizId: quiz.quizId, title: quiz.title } : null,
       skill: {
         skillId: row.skillId,
         skillCode: skill?.skillCode ?? "UNKNOWN",

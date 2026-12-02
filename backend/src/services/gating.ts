@@ -1,12 +1,18 @@
+// Module gating (decided 2026-11-24, docs/ROADMAP.md): inside a course the first core lesson is
+// open, and each next core lesson opens when the core lesson before it is completed OR every
+// skill tagged on it has mastery >= 0.65. Remedial lessons are never locked, and any learner may
+// open the remedial lessons of an approved course without enrolling.
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../prisma/db.ts";
-import { MASTERY_THRESHOLD } from "../config/bkt-params.ts";
 import { httpError } from "../utils/http-error.ts";
 import type { PublicUser } from "../utils/public-user.ts";
+import { MASTERY_THRESHOLD } from "./bkt-params.ts";
+import { isEnrolled } from "./courses.ts";
+import type { CourseRow, LessonRow } from "./courses.ts";
 
 const orm = db.orm.public;
 
-export type LessonGateStatus = {
+export type LessonGate = {
   lessonId: number;
   locked: boolean;
   reason: string | null;
@@ -19,19 +25,14 @@ type GateLesson = {
   orderIndex: number;
 };
 
-// The unlock rule for the lessons of one course. Remedial lessons are always open; a core lesson
-// opens when the core lesson before it is completed or all that lesson's skills are mastered.
+// The unlock rule for the lessons of one course, from data already loaded
 export const gateCourseLessons = (
   lessons: GateLesson[],
   completedLessonIds: Set<number>,
   masteryBySkill: Map<number, number>,
   skillsByLesson: Map<number, Array<{ skillId: number }>>,
-): Map<number, LessonGateStatus> => {
-  const gates = new Map<number, LessonGateStatus>();
-
-  const coreLessons = lessons
-    .filter((l) => l.kind === "core")
-    .sort((a, b) => a.orderIndex - b.orderIndex || a.lessonId - b.lessonId);
+): Map<number, LessonGate> => {
+  const gates = new Map<number, LessonGate>();
 
   for (const lesson of lessons) {
     if (lesson.kind === "remedial") {
@@ -39,21 +40,22 @@ export const gateCourseLessons = (
     }
   }
 
-  for (let i = 0; i < coreLessons.length; i++) {
-    const current = coreLessons[i]!;
+  const core = lessons
+    .filter((l) => l.kind === "core")
+    .sort((a, b) => a.orderIndex - b.orderIndex || a.lessonId - b.lessonId);
+
+  for (let i = 0; i < core.length; i++) {
+    const current = core[i]!;
     if (i === 0) {
       gates.set(current.lessonId, { lessonId: current.lessonId, locked: false, reason: null });
       continue;
     }
-
-    const prev = coreLessons[i - 1]!;
-    const prevCompleted = completedLessonIds.has(prev.lessonId);
+    const prev = core[i - 1]!;
     const prevSkills = skillsByLesson.get(prev.lessonId) ?? [];
-    const prevSkillsMastered =
+    const mastered =
       prevSkills.length > 0 &&
       prevSkills.every((sk) => (masteryBySkill.get(sk.skillId) ?? 0) >= MASTERY_THRESHOLD);
-
-    const unlocked = prevCompleted || prevSkillsMastered;
+    const unlocked = completedLessonIds.has(prev.lessonId) || mastered;
     gates.set(current.lessonId, {
       lessonId: current.lessonId,
       locked: !unlocked,
@@ -62,17 +64,13 @@ export const gateCourseLessons = (
         : `Complete '${prev.title}' or reach ${MASTERY_THRESHOLD} mastery on its skills to unlock.`,
     });
   }
-
   return gates;
 };
 
-export const computeCourseLessonGates = async (
-  userId: number,
-  courseId: number,
-): Promise<Map<number, LessonGateStatus>> => {
+// The gates of one course for one learner
+export const computeCourseLessonGates = async (userId: number, courseId: number) => {
   const lessons = await orm.Lessons.where({ courseId }).all();
-  if (lessons.length === 0) return new Map();
-
+  if (lessons.length === 0) return new Map<number, LessonGate>();
   const lessonIds = lessons.map((l) => l.lessonId);
 
   const [progressRows, lessonSkills, masteryRows] = await Promise.all([
@@ -81,33 +79,67 @@ export const computeCourseLessonGates = async (
     orm.UserSkillMastery.where({ userId }).all(),
   ]);
 
-  const completedSet = new Set(
-    progressRows.filter((p) => p.status === "completed").map((p) => p.lessonId),
-  );
+  const completed = new Set(progressRows.filter((p) => p.status === "completed").map((p) => p.lessonId));
   const masteryBySkill = new Map(masteryRows.map((m) => [m.skillId, m.masteryProb]));
-
   const skillsByLesson = new Map<number, Array<{ skillId: number }>>();
   for (const ls of lessonSkills) {
     const list = skillsByLesson.get(ls.lessonId) ?? [];
     list.push({ skillId: ls.skillId });
     skillsByLesson.set(ls.lessonId, list);
   }
-
-  return gateCourseLessons(lessons, completedSet, masteryBySkill, skillsByLesson);
+  return gateCourseLessons(lessons, completed, masteryBySkill, skillsByLesson);
 };
 
-// Learners can't open or complete a locked lesson (403, as the contract says). Every way into a
-// lesson calls this: opening it, saving progress, opening or starting its quiz. Staff are never
-// gated. This replaces the HTTP call to the Advanced service: gates are now computed in-process.
-export const assertLessonUnlocked = async (
-  lesson: { lessonId: number; courseId: number },
+// Whether a learner may open a lesson's content (the lesson, its passages and quizzes).
+// Instructors and admins who can see the course may always open it. The caller has already
+// checked that the course is visible (findVisibleLesson / findVisibleCourse).
+export const assertCanOpenLesson = async (
+  lesson: Pick<LessonRow, "lessonId" | "courseId" | "kind">,
+  course: CourseRow,
   user: PublicUser,
 ) => {
   if (user.role !== "learner") return;
+  // Remedial lessons are reached through recommendations, from any approved course
+  if (lesson.kind === "remedial" && course.status === "approved") return;
 
-  const gates = await computeCourseLessonGates(user.userId, lesson.courseId);
-  const gate = gates.get(lesson.lessonId);
+  if (!(await isEnrolled(user.userId, course.courseId))) {
+    throw httpError(403, "Enrol in this course to open its lessons");
+  }
+  const gate = (await computeCourseLessonGates(user.userId, course.courseId)).get(lesson.lessonId);
   if (gate?.locked) {
     throw httpError(403, gate.reason ?? "This lesson is locked");
   }
+};
+
+// GET /progress/me: average mastery against the target band
+export const getLearnerGoalAndProgress = async (userId: number) => {
+  const [user, masteryRows, enrollments, attempts, skills] = await Promise.all([
+    orm.Users.first({ userId }),
+    orm.UserSkillMastery.where({ userId }).all(),
+    orm.Enrollments.where({ userId }).all(),
+    orm.QuizAttempts.where((a) => and(a.userId.eq(userId), a.completedAt.isNotNull())).aggregate(
+      (agg) => ({ count: agg.count() }),
+    ),
+    orm.Skills.aggregate((agg) => ({ count: agg.count() })),
+  ]);
+
+  const mastered = masteryRows.filter((m) => m.masteryProb >= MASTERY_THRESHOLD).length;
+  const avgMastery =
+    masteryRows.length > 0
+      ? masteryRows.reduce((acc, r) => acc + r.masteryProb, 0) / masteryRows.length
+      : 0;
+  // Band 6.5 needs about 0.72 average mastery; the requirement stays between 0.5 and 0.9
+  const targetBand = user?.targetBand ?? 6.5;
+  const required = Math.min(0.9, Math.max(0.5, targetBand / 9));
+
+  return {
+    targetBand: user?.targetBand ?? null,
+    averageMastery: Math.round(avgMastery * 1000) / 1000,
+    masteredSkillsCount: mastered,
+    totalSkillsCount: skills.count,
+    goalReadinessPercent: Math.min(100, Math.round((avgMastery / required) * 100)),
+    enrolledCoursesCount: enrollments.length,
+    completedCoursesCount: enrollments.filter((e) => e.completedAt !== null).length,
+    completedAttemptsCount: attempts.count,
+  };
 };

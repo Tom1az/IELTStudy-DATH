@@ -1,63 +1,57 @@
 # ml/ — offline BKT calibration
 
-Fits one BKT model per micro-skill with [pyBKT](https://github.com/CAHLR/pyBKT) and exports the parameters.
-Nothing here runs in production: the backend only reads the exported JSON.
-
-```
-ml/
-  fit_bkt.py          the fit (this README)
-  requirements.txt    pyBKT, pandas, numpy
-  output/
-    bkt_params.json   source of truth, committed
-```
-
-The backend loads `backend/src/config/bkt-params.json`, a **copy** of `ml/output/bkt_params.json`. Docker builds only
-`backend/`, so it cannot read `../ml` at run time. `--copy-to` writes both; CI should `diff` them.
-
-## Run
+Offline pipeline. Use the repo-root virtualenv:
 
 ```bash
-cd ml
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-
-# 1. Check the pipeline on data with known answers (prints the error against the true parameters)
-python fit_bkt.py --source synthetic --out /tmp/bkt_synthetic.json
-
-# 2. Real fit, then copy into the backend
-python fit_bkt.py --source ednet --ednet-dir /data/EdNet/KT1 --questions /data/EdNet/contents/questions.csv \
-  --copy-to ../backend/src/config/bkt-params.json
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r ml/requirements.txt
 ```
 
-`--source csv --csv responses.csv` takes our own logs: columns `user_id, skill_name, correct[, order_id]`, where
-`skill_name` is a `skill_code` (e.g. `W_INVERSION`) and `correct` is 0/1, in answer order per student. Export from Postgres with:
+## BKT parameters (Phase 3)
 
-```sql
-SELECT a.user_id, s.skill_code AS skill_name, r.is_correct::int AS correct
-FROM question_responses r
-JOIN quiz_attempts a   ON a.attempt_id = r.attempt_id
-JOIN question_skills qs ON qs.question_id = r.question_id
-JOIN skills s           ON s.skill_id = qs.skill_id
-ORDER BY a.user_id, a.completed_at, r.attempt_order;
+```bash
+python ml/fit_bkt.py                       # simulated learners only
+python ml/fit_bkt.py --responses real.csv  # plus real responses exported from Postgres
 ```
 
-## What the output means
+Writes `ml/output/bkt_params.json`: per skill `pInit`, `pLearn`, `pGuess`, `pSlip`, `pForget`
+(forgetting is not fitted, so it is 0), keyed by `skills.skill_code`. The script also writes an identical
+`backend/src/config/bkt-params.json`, which the backend reads at start-up
+(`backend/src/services/bkt-params.ts`; the Docker image only contains `backend/`). CI checks the two
+files match. A skill missing from it uses `defaults`. Commit both after re-fitting.
 
-| Field in JSON | pyBKT name | Meaning |
-| --- | --- | --- |
-| `pInit` | prior | P(knows the skill before the first answer). Also the cold-start value for a skill the diagnostic did not test |
-| `pLearn` | learns | P(learns it after an answer) |
-| `pSlip` | slips | P(wrong although known) |
-| `pGuess` | guesses | P(right although not known) |
-| `pForget` | forgets | 0 unless `--forgets` is passed |
+**Data.** The platform has too few real answers to fit 20 skills, so each skill gets 300 simulated
+learners who follow standard BKT with the assumed parameters in `simulation_params.json`
+(optionally calibrated on EdNet, below; jittered
+±25 % per learner) and answer 6–20 questions. Real responses, when exported (the SQL is in the
+docstring of `fit_bkt.py`), are added to the same skill's data. pyBKT fits each skill with EM
+(5 restarts) and the results are clamped to plausible ranges (guess ≤ 0.4, slip ≤ 0.3), so a
+degenerate fit can't invert the model.
 
-A fit is **replaced by the previous values** (and listed under `warnings`) when it is degenerate: guess or slip above 0.5,
-learn near 0, or fewer than `--min-students` students (default 30). The backend applies the same rules again when it loads the file.
+**EdNet calibration.** As the proposal plans, the simulation can be calibrated on EdNet-KT1
+(TOEIC learners' answer logs, Riiid; https://github.com/riiid/ednet):
 
-## Be honest about the data (for the report)
+1. Download **EdNet-KT1** and **EdNet-Contents** from the links in that repository's README and
+   unzip them under `ml/data/` (git-ignored; KT1 has one CSV per user, about 780,000 files).
+2. Run:
+   ```bash
+   python ml/fit_bkt.py --ednet-kt1 ml/data/EdNet-KT1/KT1 \
+                        --ednet-questions ml/data/EdNet-Contents/contents/questions.csv
+   ```
+   Add `--no-write` first to look at the results without changing the committed parameters.
 
-- **EdNet is TOEIC.** Its seven parts are mapped to our skill families (`EDNET_PART_TO_SKILLS`) and a question's first tag
-  picks one skill in the family. The fit gives realistic guess / slip / learn **rates per family**; it does not
-  measure our individual micro-skills. State it as "calibrated on EdNet", not "validated on IELTS".
-- **Speaking has no EdNet counterpart.** `S_*` keep their hand-tuned values (they are not in `fittedSkills`).
-- Real IELTStudy logs replace EdNet as soon as there are enough of them (`--source csv`).
+pyBKT fits one model per TOEIC part on a sample of users (`--ednet-users`, 2000 by default; at most
+`--ednet-max-rows` answers per part, 20,000 by default, to bound the run time). Parts stand in for
+IELTS categories: 1–4 → Listening, 5–6 (grammar, vocabulary, text completion) → Writing, 7 → Reading;
+Speaking has no TOEIC counterpart and takes the mean of all parts. Each skill's simulated learners
+are then generated from `(1 − w)·assumed + w·EdNet category` (`--ednet-weight`, 0.5). The output
+JSON keeps the EdNet fit per part and per category under `data.ednet`. TOEIC is not IELTS, so EdNet
+calibrates the simulation rather than replacing it; say so in the report.
+
+**Compatibility.** pyBKT 1.4.3 predates scikit-learn 1.9 and NumPy 2.4; `fit_bkt.py` works around
+both at import time (see `_import_pybkt`), so no package in `site-packages` is edited.
+
+## Evaluation (Phase 6)
+
+`backend/src/eval/simulator.ts` (moved from `advanced/`) compares the BKT recommender with a
+sequential curriculum and a popularity baseline: `cd backend && npm run eval`.

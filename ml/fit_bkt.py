@@ -1,249 +1,346 @@
-#!/usr/bin/env python3
-"""Fit BKT parameters per micro-skill with pyBKT and export them for the backend.
+"""Fit per-skill BKT parameters with pyBKT and export them for the Node backend.
 
-    python fit_bkt.py --source synthetic                  # smoke test, no real data needed
-    python fit_bkt.py --source csv --csv responses.csv    # your own logs (see README)
-    python fit_bkt.py --source ednet --ednet-dir EdNet/KT1 --questions contents/questions.csv
+    source .venv/bin/activate
+    python ml/fit_bkt.py                       # simulated learners only
+    python ml/fit_bkt.py --responses real.csv  # plus real responses exported from Postgres
+    python ml/fit_bkt.py --ednet-kt1 ml/data/EdNet-KT1/KT1 \
+                         --ednet-questions ml/data/EdNet-Contents/contents/questions.csv
+                                               # calibrate the simulation on EdNet first
+    python ml/fit_bkt.py ... --no-write        # print the results, change no file
 
-Writes ml/output/bkt_params.json (the source of truth) and, with --copy-to, the copy the backend
-loads (backend/src/config/bkt-params.json). The backend validates the file at start-up and falls
-back to its defaults for any unusable entry, so a bad fit cannot break grading.
+Output: ml/output/bkt_params.json, copied to backend/src/config/bkt-params.json, which
+backend/src/services/bkt-params.ts reads.
 
-pyBKT is imported only when a fit runs, so --help works without it installed.
+Data
+----
+The platform has too few real answers to fit 20 skills, so each skill gets a cohort of simulated
+learners. A simulated learner follows standard BKT with the assumed parameters in
+simulation_params.json, each jittered per learner (so the cohort isn't uniform), and answers 6-20
+questions on that skill. Real responses, when given, are appended to the same skill's data, so
+they pull the fit towards what learners really did.
+
+EdNet calibration (optional)
+----------------------------
+EdNet-KT1 (Choi et al., 2020; https://github.com/riiid/ednet) logs TOEIC learners' answers: one CSV
+per user (timestamp, solving_id, question_id, user_answer, elapsed_time) and
+contents/questions.csv (question_id, ..., correct_answer, part, tags, ...). TOEIC is not IELTS and
+its tags are not our micro-skills, so EdNet does not replace our data; it calibrates the
+simulation, as the proposal plans:
+
+1. A random sample of users (--ednet-users) is read; each answer is right when it equals the
+   question's correct_answer. pyBKT fits one model per TOEIC part.
+2. Each part stands in for the IELTS skill category it tests (EDNET_PART_CATEGORY): parts 1-4
+   (photos, question-response, conversations, talks) for Listening, parts 5-6 (incomplete
+   sentences, text completion: grammar, vocabulary and cohesion) for Writing, whose questions are
+   error recognition and cohesion, and part 7 (reading comprehension) for Reading. Speaking has no
+   TOEIC counterpart and takes the mean over all parts. A category's parameters are the means of
+   its parts, weighted by their number of answers.
+3. The parameters that generate a skill's simulated learners become
+   (1 - w) * assumed + w * EdNet category, with w = --ednet-weight (0.5 by default).
+
+The output records the EdNet fit per part and per category, so the report can show both.
+
+The real-response CSV has the columns user_id, skill_code, attempt_id, attempt_order, correct (0/1).
+Export it with (one row per question-skill tag):
+
+    \\copy (SELECT a.user_id, s.skill_code, r.attempt_id, r.attempt_order, r.is_correct::int AS correct
+            FROM question_responses r
+            JOIN quiz_attempts a ON a.attempt_id = r.attempt_id
+            JOIN question_skills qs ON qs.question_id = r.question_id
+            JOIN skills s ON s.skill_id = qs.skill_id
+            ORDER BY a.user_id, r.attempt_id, r.attempt_order) TO 'real.csv' CSV HEADER
 """
+
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import shutil
-import sys
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+
+def _import_pybkt():
+    """pyBKT 1.4.3 probes every sklearn metric at import time and only expects a TypeError from the
+    ones it can't use. Newer scikit-learn raises AttributeError or ValueError instead, which aborts
+    the import. Wrap the probed functions so those errors read as TypeError while pyBKT imports,
+    then put the originals back. pyBKT's own metrics (accuracy, auc, rmse) are unaffected."""
+    import re
+
+    from sklearn.metrics import _classification, _regression
+
+    originals = []
+    for module in (_classification, _regression):
+        for name in dir(module):
+            fn = getattr(module, name)
+            if not callable(fn) or not re.search("_loss$|_score$|_error$", name):
+                continue
+
+            def guarded(*args, _fn=fn, **kwargs):
+                try:
+                    return _fn(*args, **kwargs)
+                except (AttributeError, ValueError) as err:
+                    raise TypeError(str(err)) from err
+
+            originals.append((module, name, fn))
+            setattr(module, name, guarded)
+    try:
+        from pyBKT.fit import EM_fit
+        from pyBKT.models import Model
+    finally:
+        for module, name, fn in originals:
+            setattr(module, name, fn)
+
+    # EM_fit stores the (1, 1) log-likelihood array into a scalar slot, which NumPy >= 2.4 refuses.
+    # Hand it a plain float instead; nothing else reads that value.
+    run = EM_fit.run
+
+    def run_with_scalar_loglike(*args, **kwargs):
+        result = run(*args, **kwargs)
+        result["total_loglike"] = float(np.asarray(result["total_loglike"]).reshape(-1)[0])
+        return result
+
+    EM_fit.run = run_with_scalar_loglike
+    return Model
+
+
+Model = _import_pybkt()
+
 HERE = Path(__file__).resolve().parent
-DEFAULT_OUT = HERE / "output" / "bkt_params.json"
+SIM_PARAMS = HERE / "simulation_params.json"
+OUTPUT = HERE / "output" / "bkt_params.json"
+# The backend's Docker image only contains backend/, so it reads its own copy (CI checks they match)
+BACKEND_COPY = HERE.parent / "backend" / "src" / "config" / "bkt-params.json"
 
-# The 20 seeded skills (backend/src/prisma/seed-data.ts). Keep in sync: the backend unit test
-# bkt.unit.test.ts fails if bkt-params.json lists a skill the seed does not have.
-SKILLS = {
-    "listening": ["L_FORM_COMPLETION", "L_SPECIFIC_DETAIL", "L_MAP_LABELLING", "L_GIST", "L_DISTRACTORS"],
-    "reading": ["R_SKIM_HEADINGS", "R_SCAN_DETAIL", "R_TFNG", "R_INFERENCE", "R_VOCAB_CONTEXT"],
-    "writing": ["W_TENSES", "W_CONDITIONALS", "W_INVERSION", "W_COHESION", "W_COLLOCATIONS"],
-    "speaking": ["S_WORD_STRESS", "S_SOUNDS", "S_INTONATION", "S_DISCOURSE_MARKERS", "S_LEXICAL_RANGE"],
-}
-ALL_SKILLS = [code for codes in SKILLS.values() for code in codes]
-
-# EdNet is TOEIC, not IELTS: its 7 parts map onto our skill families, and a question's first tag
-# picks one skill of the family. This gives realistic guess / slip / learn RATES per family; it is
-# a calibration prior, not ground truth for each micro-skill. Speaking has no EdNet counterpart,
-# so S_* keeps its hand-tuned values. Override with --skill-map.
-EDNET_PART_TO_SKILLS = {
-    1: SKILLS["listening"], 2: SKILLS["listening"], 3: SKILLS["listening"], 4: SKILLS["listening"],
-    5: ["W_TENSES", "W_CONDITIONALS", "W_INVERSION", "W_COLLOCATIONS"],
-    6: ["W_COHESION", "W_TENSES", "W_COLLOCATIONS"],
-    7: SKILLS["reading"],
+# Plausible ranges. EM can drift into degenerate solutions (e.g. guess > 0.5, where "knowing"
+# the skill makes a right answer less likely); clamping keeps the runtime model meaningful.
+BOUNDS = {
+    "pInit": (0.05, 0.95),
+    "pLearn": (0.01, 0.5),
+    "pGuess": (0.01, 0.4),
+    "pSlip": (0.01, 0.3),
+    "pForget": (0.0, 0.1),
 }
 
-BUILTIN_DEFAULT = {"pInit": 0.30, "pLearn": 0.15, "pSlip": 0.10, "pGuess": 0.25, "pForget": 0.0}
 
-
-# --------------------------------------------------------------------------- data sources
-def load_csv(path: Path) -> pd.DataFrame:
-    df = pd.read_csv(path)
-    missing = {"user_id", "skill_name", "correct"} - set(df.columns)
-    if missing:
-        sys.exit(f"{path} is missing columns: {sorted(missing)} (needs user_id, skill_name, correct[, order_id])")
-    df = df[df["skill_name"].isin(ALL_SKILLS)].copy()
-    df["correct"] = df["correct"].astype(int).clip(0, 1)
-    return df
-
-
-def load_ednet(kt1_dir: Path, questions_csv: Path, max_users: int, skill_map: dict[int, list[str]]) -> pd.DataFrame:
-    q = pd.read_csv(questions_csv)
-    q["first_tag"] = q["tags"].astype(str).str.split(";").str[0]
-
-    def pick(row) -> str | None:
-        codes = skill_map.get(int(row["part"]))
-        if not codes:
-            return None
-        # Stable across runs (Python's hash() is salted, md5 is not)
-        h = int(hashlib.md5(str(row["first_tag"]).encode()).hexdigest(), 16)
-        return codes[h % len(codes)]
-
-    q["skill_name"] = q.apply(pick, axis=1)
-    q = q.dropna(subset=["skill_name"])[["question_id", "correct_answer", "skill_name"]]
-
-    frames = []
-    for i, f in enumerate(sorted(kt1_dir.glob("u*.csv"))[:max_users]):
-        u = pd.read_csv(f)
-        u["user_id"] = i
-        frames.append(u)
-    if not frames:
-        sys.exit(f"No u*.csv files in {kt1_dir}")
-    df = pd.concat(frames, ignore_index=True).merge(q, on="question_id", how="inner")
-    df["correct"] = (df["user_answer"] == df["correct_answer"]).astype(int)
-    df = df.sort_values(["user_id", "timestamp"])
-    return df[["user_id", "skill_name", "correct"]]
-
-
-def make_synthetic(n_students: int, per_skill: int, seed: int) -> tuple[pd.DataFrame, dict]:
-    """Students that follow a known BKT model, so the fit can be checked against the truth."""
-    rng = np.random.default_rng(seed)
-    truth = {}
+def simulate(skill: str, params: dict, learners: int, rng: np.random.Generator) -> pd.DataFrame:
     rows = []
-    for s, code in enumerate(ALL_SKILLS):
-        p = {
-            "pInit": float(rng.uniform(0.15, 0.45)), "pLearn": float(rng.uniform(0.08, 0.30)),
-            "pSlip": float(rng.uniform(0.05, 0.18)), "pGuess": float(rng.uniform(0.15, 0.35)),
-            "pForget": 0.0,
-        }
-        truth[code] = p
-        for u in range(n_students):
-            knows = rng.random() < p["pInit"]
-            for _ in range(per_skill):
-                right = rng.random() < ((1 - p["pSlip"]) if knows else p["pGuess"])
-                rows.append((u, code, int(right)))
-                if not knows and rng.random() < p["pLearn"]:
-                    knows = True
-    return pd.DataFrame(rows, columns=["user_id", "skill_name", "correct"]), truth
+    for learner in range(learners):
+        # Each learner's own parameters: the skill's values, jittered by up to ±25 %
+        p = {k: float(np.clip(v * rng.uniform(0.75, 1.25), 0.01, 0.95)) for k, v in params.items()}
+        known = rng.random() < p["pInit"]
+        for step in range(int(rng.integers(6, 21))):
+            correct = (rng.random() >= p["pSlip"]) if known else (rng.random() < p["pGuess"])
+            rows.append({"user_id": f"sim-{learner}", "skill_name": skill, "correct": int(correct), "step": step})
+            if not known and rng.random() < p["pLearn"]:
+                known = True
+    return pd.DataFrame(rows)
 
 
-# --------------------------------------------------------------------------- fitting
-def fit(df: pd.DataFrame, args) -> tuple[dict, list[str], list[str]]:
-    from pyBKT.models import Model  # imported here so --help works without pyBKT
+def load_real(path: Path) -> pd.DataFrame:
+    df = pd.read_csv(path)
+    df = df.sort_values(["user_id", "attempt_id", "attempt_order"])
+    return pd.DataFrame({
+        "user_id": "real-" + df["user_id"].astype(str),
+        "skill_name": df["skill_code"],
+        "correct": df["correct"].astype(int),
+        "step": df.groupby(["user_id", "skill_code"]).cumcount(),
+    })
 
-    df = df.copy()
-    # pyBKT wants order_id: a global, increasing order of the responses
-    if "order_id" not in df.columns:
-        df = df.reset_index(drop=True)
-        df["order_id"] = np.arange(len(df))
 
-    fitted: dict[str, dict] = {}
-    warnings: list[str] = []
-    counts = df.groupby("skill_name")["user_id"].nunique()
+# ---------------------------------------------------------------------------------------------
+# EdNet calibration (see the docstring)
+# ---------------------------------------------------------------------------------------------
 
-    usable = [s for s in ALL_SKILLS if counts.get(s, 0) >= args.min_students]
-    for s in ALL_SKILLS:
-        if s not in usable:
-            warnings.append(f"{s}: {int(counts.get(s, 0))} students (< {args.min_students}), keeping the base values")
-    if not usable:
-        sys.exit("No skill has enough students to fit.")
+# TOEIC part -> the IELTS skill category it calibrates
+EDNET_PART_CATEGORY = {1: "listening", 2: "listening", 3: "listening", 4: "listening",
+                       5: "writing", 6: "writing", 7: "reading"}
+# Our skill codes start with the category's letter (L_, R_, W_, S_)
+CATEGORY_OF_PREFIX = {"L": "listening", "R": "reading", "W": "writing", "S": "speaking"}
+FITTED_KEYS = ("pInit", "pLearn", "pGuess", "pSlip")
 
-    model = Model(seed=args.seed, num_fits=args.num_fits, parallel=not args.no_parallel)
-    model.fit(data=df[df["skill_name"].isin(usable)], skills=usable, forgets=args.forgets)
 
+def load_ednet(kt1_dir: Path, questions_csv: Path, users: int, max_rows_per_part: int,
+               rng: np.random.Generator) -> pd.DataFrame:
+    """Answers of a random sample of EdNet-KT1 users, as rows of (user_id, skill_name=PART_<n>,
+    correct, step). Each part keeps whole users' sequences up to max_rows_per_part answers, which
+    bounds pyBKT's run time."""
+    if not kt1_dir.is_dir():
+        raise SystemExit(f"--ednet-kt1: {kt1_dir} is not a directory")
+    if not questions_csv.is_file():
+        raise SystemExit(f"--ednet-questions: {questions_csv} is not a file")
+    files = sorted(kt1_dir.rglob("u*.csv"))
+    if not files:
+        raise SystemExit(f"--ednet-kt1: no u<id>.csv user files under {kt1_dir}")
+
+    questions = pd.read_csv(questions_csv, usecols=["question_id", "correct_answer", "part"])
+    questions = questions[questions["part"].isin(EDNET_PART_CATEGORY.keys())]
+
+    chosen = rng.choice(len(files), size=min(users, len(files)), replace=False)
+    frames = []
+    for index in sorted(chosen):
+        log = pd.read_csv(files[index], usecols=["timestamp", "question_id", "user_answer"])
+        log["user_id"] = files[index].stem
+        frames.append(log)
+    answers = pd.concat(frames, ignore_index=True).merge(questions, on="question_id", how="inner")
+    if answers.empty:
+        raise SystemExit("EdNet: none of the sampled answers matches a question in questions.csv")
+
+    # A missing answer (the user skipped) compares unequal, so it counts as wrong
+    answers["correct"] = (answers["user_answer"] == answers["correct_answer"]).astype(int)
+    answers["skill_name"] = "PART_" + answers["part"].astype(int).astype(str)
+    answers = answers.sort_values(["user_id", "timestamp"], kind="stable")
+    answers["step"] = answers.groupby(["user_id", "skill_name"]).cumcount()
+
+    kept = []
+    for _, part in answers.groupby("skill_name"):
+        per_user = part.groupby("user_id").size().cumsum()
+        users_kept = per_user[per_user <= max_rows_per_part].index
+        if len(users_kept) == 0:
+            users_kept = per_user.index[:1]
+        kept.append(part[part["user_id"].isin(users_kept)])
+    return pd.concat(kept, ignore_index=True)[["user_id", "skill_name", "correct", "step"]]
+
+
+def fit_ednet(answers: pd.DataFrame, seed: int) -> dict:
+    """pyBKT parameters and answer count per TOEIC part, then per IELTS category."""
+    parts = {}
+    for name, data in answers.groupby("skill_name"):
+        part = int(name.split("_")[1])
+        parts[part] = {"answers": int(len(data)), "users": int(data["user_id"].nunique()), **fit_skill(data, seed)}
+
+    def weighted_mean(selected: list[int]) -> dict:
+        total = sum(parts[p]["answers"] for p in selected)
+        return {k: round(sum(parts[p][k] * parts[p]["answers"] for p in selected) / total, 4) for k in FITTED_KEYS}
+
+    categories = {}
+    for category in ("listening", "reading", "writing"):
+        selected = [p for p, c in EDNET_PART_CATEGORY.items() if c == category and p in parts]
+        if selected:
+            categories[category] = {"parts": selected, **weighted_mean(selected)}
+    # Speaking has no TOEIC part: the mean over every part
+    categories["speaking"] = {"parts": sorted(parts), **weighted_mean(sorted(parts))}
+    for category in ("listening", "reading", "writing"):
+        categories.setdefault(category, categories["speaking"])
+    return {"parts": parts, "categories": categories}
+
+
+def calibrate(assumed: dict, ednet_category: dict, weight: float) -> dict:
+    """The simulation's generating parameters: the assumed ones pulled towards EdNet's."""
+    out = dict(assumed)
+    for k in FITTED_KEYS:
+        out[k] = round(float(np.clip((1 - weight) * assumed[k] + weight * ednet_category[k], *BOUNDS[k])), 4)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Fitting our skills
+# ---------------------------------------------------------------------------------------------
+
+def fit_skill(data: pd.DataFrame, seed: int) -> dict:
+    data = data.sort_values(["user_id", "step"]).reset_index(drop=True)
+    data["order_id"] = np.arange(len(data))
+    model = Model(seed=seed, num_fits=5, parallel=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model.fit(data=data[["order_id", "user_id", "skill_name", "correct"]], forgets=False)
     p = model.params().reset_index()
-    p.columns = [str(c).lower() for c in p.columns]
-    value_col = "value" if "value" in p.columns else p.columns[-1]
-    for skill, group in p.groupby("skill"):
-        by_name = {str(r["param"]).lower(): float(r[value_col]) for _, r in group.iterrows()}
-        fitted[str(skill)] = {
-            "pInit": by_name.get("prior"),
-            "pLearn": by_name.get("learns"),
-            "pSlip": by_name.get("slips"),
-            "pGuess": by_name.get("guesses"),
-            "pForget": by_name.get("forgets", 0.0) if args.forgets else 0.0,
-        }
-    return fitted, usable, warnings
-
-
-def sanitise(code: str, p: dict, base: dict, warnings: list[str]) -> dict:
-    """Same rules as the backend (config/bkt-params.ts). A degenerate fit is replaced, not shipped."""
-    ok = (
-        all(isinstance(v, (int, float)) and np.isfinite(v) for v in p.values())
-        and 0.01 <= p["pInit"] <= 0.99
-        and 0.001 <= p["pLearn"] <= 0.99
-        and 0.001 <= p["pSlip"] <= 0.5
-        and 0.001 <= p["pGuess"] <= 0.5
-        and 0.0 <= p["pForget"] <= 0.5
-    )
-    if not ok:
-        warnings.append(f"{code}: degenerate fit {p}, keeping the base values")
-        return base
-    return {k: round(float(v), 4) for k, v in p.items()}
-
-
-# --------------------------------------------------------------------------- main
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", choices=["synthetic", "csv", "ednet"], required=True)
-    ap.add_argument("--csv", type=Path)
-    ap.add_argument("--ednet-dir", type=Path, help="EdNet KT1 folder with u*.csv")
-    ap.add_argument("--questions", type=Path, help="EdNet contents/questions.csv")
-    ap.add_argument("--skill-map", type=Path, help="JSON {part: [skill codes]} to replace the default mapping")
-    ap.add_argument("--max-users", type=int, default=5000)
-    ap.add_argument("--min-students", type=int, default=30)
-    ap.add_argument("--num-fits", type=int, default=5, help="random restarts per skill")
-    ap.add_argument("--forgets", action="store_true", help="also fit pForget (the backend uses 0 by default)")
-    ap.add_argument("--no-parallel", action="store_true")
-    ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--base", type=Path, default=DEFAULT_OUT, help="values kept for skills that cannot be fitted")
-    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--copy-to", type=Path, help="also write the file here, e.g. ../backend/src/config/bkt-params.json")
-    args = ap.parse_args()
-
-    base = {"default": dict(BUILTIN_DEFAULT), "skills": {s: dict(BUILTIN_DEFAULT) for s in ALL_SKILLS}}
-    if args.base.exists():
-        loaded = json.loads(args.base.read_text())
-        base["default"] = {**base["default"], **loaded.get("default", {})}
-        for s in ALL_SKILLS:
-            base["skills"][s] = {**base["default"], **loaded.get("skills", {}).get(s, {})}
-
-    truth = None
-    if args.source == "synthetic":
-        df, truth = make_synthetic(n_students=120, per_skill=25, seed=args.seed)
-        dataset = "synthetic (known BKT parameters, 120 students x 25 answers per skill)"
-    elif args.source == "csv":
-        if not args.csv:
-            sys.exit("--csv is required")
-        df, dataset = load_csv(args.csv), f"csv:{args.csv.name}"
-    else:
-        if not (args.ednet_dir and args.questions):
-            sys.exit("--ednet-dir and --questions are required")
-        mapping = EDNET_PART_TO_SKILLS
-        if args.skill_map:
-            mapping = {int(k): v for k, v in json.loads(args.skill_map.read_text()).items()}
-        df = load_ednet(args.ednet_dir, args.questions, args.max_users, mapping)
-        dataset = f"EdNet KT1 ({args.max_users} users max, part->skill map: {'custom' if args.skill_map else 'default'})"
-
-    print(f"{len(df):,} responses, {df['user_id'].nunique():,} students, {df['skill_name'].nunique()} skills")
-    fitted, usable, warnings = fit(df, args)
-
-    skills_out = {}
-    for s in ALL_SKILLS:
-        skills_out[s] = sanitise(s, fitted[s], base["skills"][s], warnings) if s in fitted else base["skills"][s]
-
-    # Default for a skill nobody has defined: the mean of the fitted ones
-    mean = {k: round(float(np.mean([skills_out[s][k] for s in usable])), 4) for k in BUILTIN_DEFAULT}
-    out = {
-        "version": 1,
-        "source": "pybkt",
-        "fittedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "dataset": dataset,
-        "fittedSkills": sorted(s for s in usable if skills_out[s] != base["skills"][s]),
-        "warnings": warnings,
-        "default": mean,
-        "skills": skills_out,
+    value = lambda name: float(p.loc[p["param"] == name, "value"].iloc[0])
+    fitted = {
+        "pInit": value("prior"),
+        "pLearn": value("learns"),
+        "pGuess": value("guesses"),
+        "pSlip": value("slips"),
+        "pForget": 0.0,
     }
+    return {k: round(float(np.clip(v, *BOUNDS[k])), 4) for k, v in fitted.items()}
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(out, indent=2) + "\n")
-    print(f"wrote {args.out}")
-    if args.copy_to:
-        args.copy_to.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(args.out, args.copy_to)
-        print(f"copied to {args.copy_to}")
-    for w in warnings:
-        print("warning:", w)
 
-    if truth:
-        err = {k: float(np.mean([abs(skills_out[s][k] - truth[s][k]) for s in usable])) for k in ("pInit", "pLearn", "pSlip", "pGuess")}
-        print("mean absolute error vs the true parameters:", {k: round(v, 3) for k, v in err.items()})
-        print("(pInit/pLearn are the hardest to recover; ~0.05-0.10 is typical for this sample size)")
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--responses", type=Path, help="CSV of real responses (see the docstring)")
+    parser.add_argument("--learners", type=int, default=300, help="simulated learners per skill")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--ednet-kt1", type=Path, help="EdNet-KT1 folder with the u<id>.csv user files")
+    parser.add_argument("--ednet-questions", type=Path, help="EdNet contents/questions.csv")
+    parser.add_argument("--ednet-users", type=int, default=2000, help="EdNet users sampled (default 2000)")
+    parser.add_argument("--ednet-max-rows", type=int, default=20000,
+                        help="EdNet answers kept per TOEIC part, to bound the fit's run time (default 20000)")
+    parser.add_argument("--ednet-weight", type=float, default=0.5,
+                        help="how far EdNet pulls the simulation's parameters, 0 to 1 (default 0.5)")
+    parser.add_argument("--no-write", action="store_true", help="print the results without writing any file")
+    args = parser.parse_args()
+    if (args.ednet_kt1 is None) != (args.ednet_questions is None):
+        parser.error("--ednet-kt1 and --ednet-questions go together")
+    if not 0 <= args.ednet_weight <= 1:
+        parser.error("--ednet-weight must be between 0 and 1")
+
+    sim = json.loads(SIM_PARAMS.read_text())
+    defaults = sim["defaults"]
+    rng = np.random.default_rng(args.seed)
+    real = load_real(args.responses) if args.responses else pd.DataFrame(columns=["user_id", "skill_name", "correct", "step"])
+
+    ednet = None
+    if args.ednet_kt1:
+        answers = load_ednet(args.ednet_kt1, args.ednet_questions, args.ednet_users, args.ednet_max_rows, rng)
+        print(f"EdNet: {answers['user_id'].nunique()} users, {len(answers)} answers; fitting each TOEIC part...")
+        ednet = fit_ednet(answers, args.seed)
+        print(f"{'part':<6} {'category':<10} {'answers':>8} {'pInit':>7} {'pLearn':>7} {'pGuess':>7} {'pSlip':>7}")
+        for part, p in sorted(ednet["parts"].items()):
+            print(f"{part:<6} {EDNET_PART_CATEGORY[part]:<10} {p['answers']:>8} "
+                  + " ".join(f"{p[k]:>7.3f}" for k in FITTED_KEYS))
+        print()
+
+    skills = {}
+    report = []
+    for code, overrides in sim["skills"].items():
+        assumed = {k: v for k, v in {**defaults, **overrides}.items() if k != "pForget"}
+        if ednet:
+            assumed = calibrate(assumed, ednet["categories"][CATEGORY_OF_PREFIX[code[0]]], args.ednet_weight)
+        data = pd.concat([simulate(code, assumed, args.learners, rng), real[real["skill_name"] == code]], ignore_index=True)
+        fitted = fit_skill(data, args.seed)
+        skills[code] = fitted
+        report.append((code, assumed, fitted, int((real["skill_name"] == code).sum())))
+
+    data = {
+        "simulatedLearnersPerSkill": args.learners,
+        "realResponses": int(len(real)),
+        "seed": args.seed,
+    }
+    if ednet:
+        data["ednet"] = {
+            "usersSampled": args.ednet_users,
+            "maxAnswersPerPart": args.ednet_max_rows,
+            "weight": args.ednet_weight,
+            "partToCategory": {str(p): c for p, c in EDNET_PART_CATEGORY.items()},
+            "parts": {str(p): v for p, v in sorted(ednet["parts"].items())},
+            "categories": ednet["categories"],
+        }
+    payload = json.dumps({
+        "generatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "method": "pyBKT EM fit per skill (no forgetting), 5 restarts"
+        + (", simulation calibrated on EdNet-KT1" if ednet else ""),
+        "data": data,
+        "defaults": defaults,
+        "skills": skills,
+    }, indent=2) + "\n"
+
+    label = "simulated with (assumed, EdNet-calibrated) -> fitted" if ednet else "assumed -> fitted"
+    print(f"{label}\n{'skill':<22} {'pInit':>13} {'pLearn':>13} {'pGuess':>13} {'pSlip':>13}   real")
+    for code, assumed, fitted, n_real in report:
+        cells = " ".join(f"{assumed[k]:.2f}->{fitted[k]:.2f}".rjust(13) for k in ("pInit", "pLearn", "pGuess", "pSlip"))
+        print(f"{code:<22} {cells}   {n_real}")
+
+    if args.no_write:
+        print("\n--no-write: no file changed")
+        return
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT.write_text(payload)
+    BACKEND_COPY.write_text(payload)
+    print(f"\nWrote {OUTPUT.relative_to(HERE.parent)} and {BACKEND_COPY.relative_to(HERE.parent)}")
 
 
 if __name__ == "__main__":

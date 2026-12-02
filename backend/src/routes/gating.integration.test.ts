@@ -15,122 +15,101 @@ import {
   resetDb,
 } from "../test/db.ts";
 
-const orm = db.orm.public;
+// A course with two core lessons (each with a quiz) and one remedial lesson with a quiz
+const setUp = async () => {
+  const { user: instructor } = await createTestUser({ role: "instructor" });
+  const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
+  const skill = await createTestSkill();
+  const first = await createTestLesson({ courseId: course.courseId, orderIndex: 0, skillIds: [skill.skillId] });
+  const second = await createTestLesson({ courseId: course.courseId, orderIndex: 1, skillIds: [skill.skillId] });
+  const remedial = await createTestLesson({ courseId: course.courseId, kind: "remedial", skillIds: [skill.skillId] });
+  const quizFor = async (lessonId: number) => {
+    const question = await createTestQuestion({ createdById: instructor.userId, skillIds: [skill.skillId] });
+    return createTestQuiz({ createdById: instructor.userId, lessonId, questionIds: [question.questionId] });
+  };
+  const secondQuiz = await quizFor(second.lessonId);
+  const remedialQuiz = await quizFor(remedial.lessonId);
+  const { user: learner } = await createTestUser();
+  await enrollTestUser(learner.userId, course.courseId);
+  return { instructor, course, skill, first, second, remedial, secondQuiz, remedialQuiz, learner };
+};
 
 beforeEach(async () => {
   await resetDb();
 });
 
-// A course with two core lessons. The second one is locked until the first is completed or its
-// skills are mastered (services/gating.ts). The second lesson has a quiz.
-const setUp = async () => {
-  const { user: instructor } = await createTestUser({ role: "instructor" });
-  const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
-  const skill = await createTestSkill();
-  const first = await createTestLesson({
-    courseId: course.courseId,
-    orderIndex: 0,
-    skillIds: [skill.skillId],
-  });
-  const second = await createTestLesson({
-    courseId: course.courseId,
-    orderIndex: 1,
-    skillIds: [skill.skillId],
-  });
-  const question = await createTestQuestion({
-    createdById: instructor.userId,
-    skillIds: [skill.skillId],
-  });
-  const quiz = await createTestQuiz({
-    createdById: instructor.userId,
-    lessonId: second.lessonId,
-    questionIds: [question.questionId],
-  });
-  const { user: learner } = await createTestUser();
-  await enrollTestUser(learner.userId, course.courseId);
-  return { instructor, course, skill, first, second, quiz, learner };
-};
-
-const complete = (lessonId: number, userId: number) =>
-  request(app)
-    .put(`/api/v1/lessons/${lessonId}/progress`)
-    .set("Authorization", authHeader(userId))
-    .send({ status: "completed" });
-
-describe("locked lessons", () => {
-  it("can't be completed, which would unlock the one after them", async () => {
-    const { second, learner } = await setUp();
-
-    const res = await complete(second.lessonId, learner.userId);
-
-    expect(res.status).toBe(403);
-    expect(res.body.error.message).toContain("to unlock");
-  });
-
-  it("can't be opened, and can't have their quiz opened or started", async () => {
-    const { second, quiz, learner } = await setUp();
+describe("lesson gating", () => {
+  it("locks the second core lesson until the first is completed", async () => {
+    const { course, first, second, remedial, learner } = await setUp();
     const asLearner = authHeader(learner.userId);
 
-    const lesson = await request(app)
-      .get(`/api/v1/lessons/${second.lessonId}`)
-      .set("Authorization", asLearner);
-    const opened = await request(app)
-      .get(`/api/v1/quizzes/${quiz.quizId}`)
-      .set("Authorization", asLearner);
-    const started = await request(app)
-      .post(`/api/v1/quizzes/${quiz.quizId}/attempts`)
-      .set("Authorization", asLearner);
-
-    expect(lesson.status).toBe(403);
-    expect(opened.status).toBe(403);
-    expect(started.status).toBe(403);
-  });
-
-  it("show as locked in the lesson list", async () => {
-    const { course, first, second, learner } = await setUp();
-
-    const res = await request(app)
-      .get(`/api/v1/courses/${course.courseId}/lessons`)
-      .set("Authorization", authHeader(learner.userId));
-
-    const byId = new Map(
-      res.body.lessons.map((l: { lessonId: number; locked: boolean }) => [l.lessonId, l.locked]),
-    );
-    expect(byId.get(first.lessonId)).toBeFalsy();
+    const gates = await request(app).get(`/api/v1/courses/${course.courseId}/gates`).set("Authorization", asLearner);
+    expect(gates.status).toBe(200);
+    const byId = new Map(gates.body.gates.map((g: { lessonId: number; locked: boolean }) => [g.lessonId, g.locked]));
+    expect(byId.get(first.lessonId)).toBe(false);
     expect(byId.get(second.lessonId)).toBe(true);
+    expect(byId.get(remedial.lessonId)).toBe(false);
+
+    const list = await request(app).get(`/api/v1/courses/${course.courseId}/lessons`).set("Authorization", asLearner);
+    expect(list.body.lessons.find((l: { lessonId: number }) => l.lessonId === second.lessonId).locked).toBe(true);
+
+    const locked = await request(app).get(`/api/v1/lessons/${second.lessonId}`).set("Authorization", asLearner);
+    expect(locked.status).toBe(403);
+    expect(locked.body.error.message).toMatch(/Complete/);
+
+    await request(app)
+      .put(`/api/v1/lessons/${first.lessonId}/progress`)
+      .set("Authorization", asLearner)
+      .send({ status: "completed" });
+    const open = await request(app).get(`/api/v1/lessons/${second.lessonId}`).set("Authorization", asLearner);
+    expect(open.status).toBe(200);
   });
 
-  it("stay open to the course's instructor", async () => {
-    const { instructor, quiz } = await setUp();
-
-    const res = await request(app)
-      .get(`/api/v1/quizzes/${quiz.quizId}`)
-      .set("Authorization", authHeader(instructor.userId));
-
-    expect(res.status).toBe(200);
-  });
-
-  it("unlock when the lesson before them is completed", async () => {
-    const { first, second, learner } = await setUp();
-
-    expect((await complete(first.lessonId, learner.userId)).status).toBe(200);
-
-    expect((await complete(second.lessonId, learner.userId)).status).toBe(200);
-  });
-
-  it("unlock when the learner has mastered the skills of the lesson before them", async () => {
-    const { second, skill, learner } = await setUp();
-    await orm.UserSkillMastery.create({
+  it("opens the next lesson when the previous lesson's skills are mastered", async () => {
+    const { skill, second, learner } = await setUp();
+    await db.orm.public.UserSkillMastery.create({
       userId: learner.userId,
       skillId: skill.skillId,
       masteryProb: 0.8,
       observations: 3,
     });
-
-    const res = await request(app)
-      .get(`/api/v1/lessons/${second.lessonId}`)
-      .set("Authorization", authHeader(learner.userId));
-
+    const res = await request(app).get(`/api/v1/lessons/${second.lessonId}`).set("Authorization", authHeader(learner.userId));
     expect(res.status).toBe(200);
+  });
+
+  it("blocks a locked lesson's progress, quiz view and attempts, but not for staff", async () => {
+    const { instructor, second, secondQuiz, learner } = await setUp();
+    const asLearner = authHeader(learner.userId);
+
+    const progress = await request(app)
+      .put(`/api/v1/lessons/${second.lessonId}/progress`)
+      .set("Authorization", asLearner)
+      .send({ status: "completed" });
+    const view = await request(app).get(`/api/v1/quizzes/${secondQuiz.quizId}`).set("Authorization", asLearner);
+    const start = await request(app).post(`/api/v1/quizzes/${secondQuiz.quizId}/attempts`).set("Authorization", asLearner);
+    expect([progress.status, view.status, start.status]).toEqual([403, 403, 403]);
+
+    const asOwner = await request(app).get(`/api/v1/quizzes/${secondQuiz.quizId}`).set("Authorization", authHeader(instructor.userId));
+    expect(asOwner.status).toBe(200);
+  });
+
+  it("lets any learner open a remedial lesson and its quiz without enrolling, but not a core lesson", async () => {
+    const { first, remedial, remedialQuiz } = await setUp();
+    const { user: stranger } = await createTestUser();
+    const header = authHeader(stranger.userId);
+
+    expect((await request(app).get(`/api/v1/lessons/${remedial.lessonId}`).set("Authorization", header)).status).toBe(200);
+    expect((await request(app).post(`/api/v1/quizzes/${remedialQuiz.quizId}/attempts`).set("Authorization", header)).status).toBe(201);
+    const core = await request(app).get(`/api/v1/lessons/${first.lessonId}`).set("Authorization", header);
+    expect(core.status).toBe(403);
+    expect(core.body.error.message).toMatch(/Enrol/);
+  });
+
+  it("answers 404 for the gates of a course the learner can't see", async () => {
+    const { user: instructor } = await createTestUser({ role: "instructor" });
+    const { user: learner } = await createTestUser();
+    const draft = await createTestCourse({ instructorId: instructor.userId });
+    const res = await request(app).get(`/api/v1/courses/${draft.courseId}/gates`).set("Authorization", authHeader(learner.userId));
+    expect(res.status).toBe(404);
   });
 });

@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { catalogApi } from "@/lib/api";
 import type { CourseDetail } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
-import { LEVEL_THEME, SKILL_META, cx, plural } from "@/lib/format";
+import { LEVEL_ENTRY, LEVEL_THEME, SKILL_META, cx, plural } from "@/lib/format";
 import { SkillTile } from "@/components/SkillIcon";
 import { EnrollButton } from "@/components/EnrollButton";
 import { SiteFooter } from "@/components/layout/SiteHeader";
@@ -148,6 +148,14 @@ function CourseInner() {
         <div className="min-w-0">
           <h2 className="text-2xl font-extrabold">Syllabus</h2>
           <div className="mt-4"><Syllabus detail={data} /></div>
+
+          <h2 className="mt-10 text-2xl font-extrabold">Who this course is for</h2>
+          <dl className="mt-4 grid gap-3 rounded-2xl border border-line bg-white p-5 text-sm sm:grid-cols-3">
+            <div><dt className="text-xs font-bold uppercase tracking-eyebrow text-ink-muted">Level</dt><dd className="mt-1 font-semibold">{LEVEL_ENTRY[course.level]?.band ?? `Level ${course.level}`}</dd></div>
+            <div><dt className="text-xs font-bold uppercase tracking-eyebrow text-ink-muted">Entry requirement</dt><dd className="mt-1">{LEVEL_ENTRY[course.level]?.entry}</dd></div>
+            <div><dt className="text-xs font-bold uppercase tracking-eyebrow text-ink-muted">You will</dt><dd className="mt-1">{LEVEL_ENTRY[course.level]?.goal}</dd></div>
+          </dl>
+          <p className="mt-2 text-xs text-ink-muted">Not sure? <Link href="/placement" className="link">Take the placement quiz</Link>: it estimates your band in each skill.</p>
 
           <h2 className="mt-10 text-2xl font-extrabold">Your instructor</h2>
           <div className="mt-4 flex items-center gap-4 rounded-2xl border border-line bg-white p-5">

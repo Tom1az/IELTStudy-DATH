@@ -3,7 +3,7 @@
 import { db } from "../prisma/db.ts";
 import { httpError } from "../utils/http-error.ts";
 import type { PublicUser } from "../utils/public-user.ts";
-import { assertLessonUnlocked } from "./gating.ts";
+import { assertCanOpenLesson } from "./gating.ts";
 import { assertEditable, canSeeCourse, isCourseOwner } from "./courses.ts";
 import type { CourseRow } from "./courses.ts";
 import { assertCanStudyQuiz } from "./study-access.ts";
@@ -63,8 +63,8 @@ export const findQuizForViewer = async (quizId: number, user: PublicUser) => {
   let view: QuizView = "author";
   if (!isQuizAuthor(quiz, course, user)) {
     if (course !== null) {
-      await assertCanStudyQuiz(course, quiz, user);
-      await assertLessonUnlocked({ lessonId: quiz.lessonId!, courseId: course.courseId }, user);
+      const lesson = (await db.orm.public.Lessons.first({ lessonId: quiz.lessonId! }))!;
+      await assertCanOpenLesson(lesson, course, user);
     }
     view = "learner";
   }
