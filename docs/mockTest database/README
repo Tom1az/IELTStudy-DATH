@@ -5,9 +5,11 @@ Restore the database (Linux):
 
 Example 
 
-createdb ieltstudy
-pg_restore -d {your_db_name} -v ieltstudy_MockTest.dump
+	createdb ieltstudy
+	pg_restore -d {your_db_name} -v ieltstudy_MockTest.dump
 
+
+Course Status: draft (need submitting for review to be published)
 
 ---
 
@@ -20,3 +22,8 @@ Current limitations:
 
 // Archived courses cannot be changed to draft state
 // No implimentation to delete an archived course. Archived courses cannot be deleted. 
+
+
+// Unable to add audio and image for listening/writing courses
+// Error: Supabase Storage could not create an upload URL: fetch failed
+// Solution: Use google drive link
