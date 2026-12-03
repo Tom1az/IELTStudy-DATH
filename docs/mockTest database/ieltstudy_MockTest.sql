@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict XKdWJMaz71pFHkgIVj0KsXfrxSSaRiebACWRXexQZYyewSc9UPiQHNq3TiWBdPh
+\restrict bz5Nz5P76zNeDRrrdgofDexK1LYzMXzxtapbxjytK2XXUwAHLjdU1QqvmvJQsAd
 
 -- Dumped from database version 17.12 (Debian 17.12-0+deb13u1)
 -- Dumped by pg_dump version 17.12 (Debian 17.12-0+deb13u1)
@@ -745,6 +745,9 @@ COPY public.courses (course_id, created_at, description, instructor_id, review_f
 3	2026-11-26 18:28:29.736258+07	Advanced grammar, vocabulary and inference for learners aiming at Band 7 and above.	2	\N	2026-11-26 18:28:29.675097+07	1	approved	2026-11-26 18:28:29.675097+07	advanced	Band 7+ Mastery	2026-11-26 18:28:29.736258+07
 4	2026-11-27 09:26:41.022295+07	A  practice exam that simulates the real IELTS Reading test format.	2	\N	2026-11-29 16:53:21.18355+07	1	archived	2026-11-29 16:52:51.703909+07	intermediate	IELTS Mock Test - Reading 01	2026-11-29 16:59:11.126903+07
 5	2026-11-29 17:26:02.033528+07	A  practice exam that simulates the real IELTS Reading test format.	2	\N	\N	\N	draft	\N	intermediate	IELTS Mock Test - Reading 01	2026-11-29 17:26:02.033528+07
+6	2026-12-03 05:36:54.611801+07	A  practice exam that simulates the real IELTS Listening test format.	2	\N	\N	\N	draft	\N	intermediate	IELTS Mock Test - Listening 01	2026-12-03 05:36:54.611801+07
+7	2026-12-03 17:56:35.331946+07	A  practice exam that simulates the real IELTS Writing test format.	2	\N	\N	\N	draft	\N	intermediate	IELTS Mock Test - Writting 01	2026-12-03 17:56:35.331946+07
+8	2026-12-03 18:07:03.709257+07	A  practice exam that simulates the real IELTS Speaking test format.	2	\N	\N	\N	draft	\N	intermediate	IELTS Mock Test - Speaking 01	2026-12-03 18:07:03.709257+07
 \.
 
 
@@ -800,6 +803,9 @@ COPY public.lesson_skills (lesson_id, skill_id, weight) FROM stdin;
 19	20	0.7
 20	15	1
 21	9	1
+32	20	1
+33	20	1
+34	20	1
 22	7	1
 22	8	1
 23	6	1
@@ -817,6 +823,25 @@ COPY public.lesson_skills (lesson_id, skill_id, weight) FROM stdin;
 25	8	1
 25	9	1
 25	10	1
+26	1	1
+27	2	1
+27	3	1
+27	5	1
+29	1	1
+29	5	1
+28	2	1
+28	4	1
+28	5	1
+31	11	1
+31	15	1
+31	12	1
+31	13	1
+31	14	1
+30	11	1
+30	12	1
+30	13	1
+30	14	1
+30	15	1
 \.
 
 
@@ -849,7 +874,16 @@ Ask what the writer implies but doesn't state. Check every inference against a p
 You should spend about 20 minutes on Questions 14–26, which are based on Reading Passage 2 below.	5	2026-11-29 18:50:00.667831+07	core	24	1	READING PASSAGE  2	2026-11-29 19:26:43.48523+07
 You should spend about 20 minutes on Questions 1-13, which are based on Reading Passage 1.	4	2026-11-27 10:11:08.904998+07	core	22	0	READING PASSAGE  1 (deleted)	2026-11-29 16:58:54.122673+07
 You should spend about 20 minutes on Questions 1-14, which are based on Reading Passage 3 below.	5	2026-11-29 19:26:17.95467+07	core	25	2	READING PASSAGE 3	2026-11-29 19:53:19.435811+07
+Audio link:\nhttps://drive.google.com/file/d/1sIMwfCnPalst2QyYSVEpmbFSAb7Ibda8/view?usp=drive_link	6	2026-12-03 17:31:28.756044+07	core	28	2	Listening Part 3	2026-12-03 17:47:00.144825+07
 You should spend about 20 minutes on Questions 1-13, which are based on Reading Passage 1.	5	2026-11-29 17:27:05.505749+07	core	23	0	READING PASSAGE  1	2026-11-29 18:47:01.941624+07
+Audio link:\nhttps://drive.google.com/file/d/1Wey1K4Tse0SCIs8z3v_AQO0GB8ZVI1tp/view?usp=sharing	6	2026-12-03 17:09:46.962685+07	core	27	1	Listening Part 2	2026-12-03 17:25:48.915807+07
+Audio link:\nhttps://drive.google.com/file/d/1uc_Az_pUS4a-f6QTqnD5-OZBXJAXTuxl/view?usp=drive_link	6	2026-12-03 05:42:22.913654+07	core	26	0	Listening Part 1	2026-12-03 16:49:10.911269+07
+Audio link:\nhttps://drive.google.com/file/d/1zEoJhXr0ZrwjTnjFxI1ZsD2MCaa1CgYS/view?usp=drive_link	6	2026-12-03 17:32:15.820844+07	core	29	3	Listening Part 4	2026-12-03 17:32:15.820844+07
+You should spend about 40 minutes on this task.\n\nWrite about the following topic:\n\n"Some university students want to learn about other subjects in addition to their main subjects. Others believe it is more important to give all their time and attention to studying for a qualification.""\n\nDiscuss both these views and give your own opinion.\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience. Write at least 250 words	7	2026-12-03 18:04:25.324462+07	core	31	1	Writing Task 2	2026-12-03 18:04:25.324462+07
+You should spend about 20 minutes on this task.\n\nThe chart in the link below shows the number of households in the US by their annual income in 2007, 2011 and 2015.\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words.\n\nhttps://drive.google.com/file/d/1OaPwMph6cHwmJnH4bKbIYY-wBuHg8hM2/view?usp=drive_link	7	2026-12-03 17:57:41.873434+07	core	30	0	Writing Task 1	2026-12-03 18:06:27.796341+07
+The examiner asks you about yourself, your home, work or studies and other familiar topics.\n\nEXAMPLE: Science\n- Did you like studying science when you were at school? [Why/Why not?]\n- What do you remember about your science teachers at school?\n- How interested are you in science now? [Why/Why not?]\n- What do you think has been an important recent scientific development? [Why?]	8	2026-12-03 18:09:09.775561+07	core	32	0	Speaking Part 1	2026-12-03 18:09:09.775561+07
+Describe a tourist attraction in your country that you would recommend.\n\nYou should say:\n• what the tourist attraction is\n• where in your country this tourist attraction is\n• what visitors can see and do at this tourist attraction\nand explain why you would recommend this tourist attraction.\n\nYou will have to talk about the topic for one to two minutes. You have one minute to think about what you are going to say. You can make some notes to help you if you wish.	8	2026-12-03 18:10:22.841796+07	core	33	1	Speaking Part 2	2026-12-03 18:10:22.841796+07
+Discussion topics:\n\n# Museums and art galleries\n\nExample questions:\nWhat are the most popular museums and art galleries in ... / where you live?\nDo you believe that all museums and art galleries should be free?\nWhat kinds of things make a museum or art gallery an interesting place to visit?\n\n# The holiday industry\n\nExample questions:\nWhy, do you think, do some people book package holidays rather than travelling independently?\nWould you say that large numbers of tourists cause problems for local people?\nWhat sort of impact can large holiday resorts have on the environment?	8	2026-12-03 18:11:48.578117+07	core	34	2	Speaking Part 3	2026-12-03 18:11:48.578117+07
 \.
 
 
@@ -867,6 +901,11 @@ For centuries, historians and archaeologists have puzzled over the many mysterie
 For centuries, historians and archaeologists have puzzled over the many mysteries of Stonehenge, a prehistoric monument that took an estimated 1,500 years to erect. Located on Salisbury Plain in southern England, it is comprised of roughly 100 massive upright stones placed in a circular layout. \n\nArchaeologists believe England's most iconic prehistoric ruin was built in several stages, with the earliest constructed 5,000 or more years ago. First, Neolithic* Britons used primitive tools, which may have been fashioned out of deer antlers, to dig a massive circular ditch and bank, or henge. Deep pits dating back to that era and located within the circle may have once held a ring of timber posts, according to some scholars.\n\nSeveral hundred years later, it is thought, Stonehenge's builders hoisted an estimated 80 bluestones, 43 of which remain today, into standing positions and placed them in either a horseshoe or circular formation. These stones have been traced all the way to the Preseli Hills in Wales, some 300 kilometres from Stonehenge. How, then, did prehistoric builders without sophisticated tools or engineering haul these boulders, which weigh up to four tons, over such a great distance? \n\nAccording to one long-standing theory among archaeologists, Stonehenge's builders fashioned sledges and rollers out of tree trunks to lug the bluestones from the Preseli Hills. They then transferred the boulders onto rafts and floated them first along the Welsh coast and then up the River Avon toward Salisbury Plain; alternatively, they may have towed each stone with a fleet of vessels. More recent archaeological hypotheses have them transporting the bluestones with supersized wicker baskets on a combination of ball bearings and long grooved planks, hauled by oxen.\n\nAs early as the 1970s, geologists have been adding their voices to the debate over how Stonehenge came into being. Challenging the classic image of industrious builders pushing, carting, rolling or hauling giant stones from faraway Wales, some scientists have suggested that it was glaciers, not humans, that carried the bluestones to Salisbury Plain. Most archaeologists have remained sceptical about this theory, however, wondering how the forces of nature could possibly have delivered the exact number of stones needed to complete the circle.\n\nThe third phase of construction took place around 2000 BCE. At this point, sandstone slabs - known as 'sarsens' - were arranged into an outer crescent or ring; some were assembled into the iconic three-pieced structures called trilithons that stand tall in the centre of Stonehenge. Some 50 of these stones are now visible on the site, which may once have contained many more. Radiocarbon dating has revealed that work continued at Stonehenge until roughly 1600 BCE, with the bluestones in particular being repositioned multiple times. \n\nBut who were the builders of Stonehenge? In the 17th century, archaeologist John Aubrey made the claim that Stonehenge was the work of druids, who had important religious, judicial and political roles in Celtic" society. This theory was widely popularized by the antiquarian William Stukeley, who had unearthed primitive graves at the site. Even today, people who identify as modern druids continue to gather at Stonehenge for the summer solstice. However, in the mid-20th century, radiocarbon dating demonstrated that Stonehenge stood more than 1,000 years before the Celts inhabited the region. \n\nMany modern historians and archaeologists now agree that several distinct tribes of people contributed to Stonehenge, each undertaking a different phase of its construction. Bones, tools and other artefacts found on the site seem to support this hypothesis. The first stage was achieved by Neolithic agrarians who were likely to have been indigenous to the British Isles. Later, it is believed, groups with advanced tools and a more communal way of life left their mark on the site. Some believe that they were immigrants from the European continent, while others maintain that they were probably native Britons, descended from the original builders. \n\nIf the facts surrounding the architects and construction of Stonehenge remain shadowy at best, the purpose of the striking monument is even more of a mystery. While there is consensus among the majority of modern scholars that Stonehenge once served the function of burial ground, they have yet to determine what other purposes it had. \n\nIn the 1960s, the astronomer Gerald Hawkins suggested that the cluster of megalithic stones operated as a form of calendar, with different points corresponding to astrological phenomena such as solstices, equinoxes and eclipses occurring at different times of the year. While his theory has received a considerable amount of attention over the decades, critics maintain that Stonehenge's builders probably lacked the knowledge necessary to predict such events or that England's dense cloud cover would have obscured their view of the skies. \n\nMore recently, signs of illness and injury in the human remains unearthed at Stonehenge led a group of British archaeologists to speculate that it was considered a place of healing, perhaps because bluestones were thought to have curative powers.	2026-11-29 17:29:24.016185+07	2	23	\N	0	7	Reading Passage 1 - Stonehenge	reading_text	2026-11-29 17:29:44.788285+07
 Powerful artificial intelligence (Al) needs to be reliably aligned with human values, but does this mean Al will eventually have to police those values?\n\nThis has been the decade of Al, with one astonishing feat after another. A chessplaying Al that can defeat not only all human chess players, but also all previous human-programmed chess machines, after learning the game in just four hours? That's yesterday's news, what's next? True, these prodigious accomplishments are all in socalled narrow Al, where machines perform highly specialised tasks. But many experts believe this restriction is very temporary. By mid-century, we may have artificial general intelligence (AGI) - machines that can achieve human-level performance on the full range of tasks that we ourselves can tackle.\n\nIf so, there's little reason to think it will stop there. Machines will be free of many of the physical constraints on human intelligence. Our brains run at slow biochemical processing speeds on the power of a light bulb, and their size is restricted by the dimensions of the human birth canal. It is remarkable what they accomplish, given these handicaps. But they may be as far from the physical limits of thought as our eyes are from the incredibly powerful Webb Space Telescope. \n\nOnce machines are better than us at designing even smarter machines, progress towards these limits could accelerate. What would this mean for us? Could we ensure a safe and worthwhile coexistence with such machines? On the plus side, Al is already useful and profitable for many things, and super Al might be expected to be super useful, and super profitable. But the more powerful Al becomes, the more important it will be to specify its goals with great care. Folklore is full of tales of people who ask for the wrong thing, with disastrous consequences - King Midas, for example, might have wished that everything he touched turned to gold, but didn't really intend this to apply to his breakfast. \n\nSo we need to create powerful Al machines that are 'human-friendly' - that have goals reliably aligned with our own values. One thing that makes this task difficult is that we are far from reliably human-friendly ourselves. We do many terrible things to each other and to many other creatures with whom we share the planet. If superintelligent machines don't do a lot better than us, we'll be in deep trouble. We'll have powerful new intelligence amplifying the dark sides of our own fallible natures. \n\nFor safety's sake, then, we want the machines to be ethically as well as cognitively superhuman. We want them to aim for the moral high ground, not for the troughs in which many of us spend some of our time. Luckily they'll be smart enough for the job. If there are routes to the moral high ground, they'll be better than us at finding them, and steering us in the right direction. \n\nHowever, there are two big problems with this utopian vision. One is how we get the machines started on the journey, the other is what it would mean to reach this destination. The 'getting started' problem is that we need to tell the machines what they're looking for with sufficient clarity that we can be confident they will find it - whatever 'it' actually turns out to be. This won't be easy, given that we are tribal creatures and conflicted about the ideals ourselves. We often ignore the suffering of strangers, and even contribute to it, at least indirectly. How then, do we point machines in the direction of something better? \n\nAs for the 'destination' problem, we might, by putting ourselves in the hands of these moral guides and gatekeepers, be sacrificing our own autonomy - an important part of what makes us human. Machines who are better than us at sticking to the moral high ground may be expected to discourage some of the lapses we presently take for granted. We might lose our freedom to discriminate in favour of our own communities, for example. \n\nLoss of freedom to behave badly isn't always a bad thing, of course: denying ourselves the freedom to put children to work in factories, or to smoke in restaurants are signs of progress. But are we ready for ethical silicon police limiting our options? They might be so good at doing it that we won't notice them; but few of us are likely to welcome such a future. \n\nThese issues might seem far-fetched, but they are to some extent already here. Al already has some input into how resources are used in our National Health Service (NHS) here in the UK, for example. If it was given a greater role, it might do so much more efficiently than humans can manage, and act in the interests of taxpayers and those who use the health system. However, we'd be depriving some humans (e.g. senior doctors) of the control they presently enjoy. Since we'd want to ensure that people are treated equally and that policies are fair, the goals of Al would need to be specified correctly. \n\nWe have a new powerful technology to deal with - itself, literally, a new way of thinking. For our own safety, we need to point these new thinkers in the right direction, and get them to act well for us. It is not yet clear whether this is possible, but if it is, it will require a cooperative spirit, and a willingness to set aside self-interest. \n\nBoth general intelligence and moral reasoning are often thought to be uniquely human capacities. But safety seems to require that we think of them as a package: if we are to give general intelligence to machines, we'll need to give them moral authority, too. And where exactly would that leave human beings? All the more reason to think about the destination now, and to be careful about what we wish for.	2026-11-29 18:55:26.524911+07	2	24	\N	0	8	Reading Passage 2 -  Living with artificial intelligence	reading_text	2026-11-29 18:55:26.524911+07
 Leonardo da Vinci's ideal city was centuries ahead of its time \n\nThe word 'genius' is universally associated with the name of Leonardo da Vinci. A true Renaissance man, he embodied scientific spirit, artistic talent and humanist sensibilities. Five hundred years have passed since Leonardo died in his home at Château du Clos Lucé, outside Tours, France. Yet far from fading into insignificance, his thinking has carried down the centuries and still surprises today. \n\nThe Renaissance marked the transition from the 15th century to modernity and took place after the spread of the plague in the 14th century, which caused a global crisis resulting in some 200 million deaths across Europe and Asia. Today, the world is on the cusp of a climate crisis, which is predicted to cause widespread displacement, extinctions and death, if left unaddressed. Then, as now, radical solutions were called for to revolutionise the way people lived and safeguard humanity against catastrophe. \n\nAround 1486 – after a pestilence that killed half the population in Milan, Italy - Leonardo turned his thoughts to urban planning problems. Following a typical Renaissance trend, he began to work on an 'ideal city' project, which – due to its excessive costs - would remain unfulfilled. Yet given that unsustainable urban models are a key cause of global climate change today, it's only natural to wonder how Leonardo might have changed the shape of modern cities. \n\nAlthough the Renaissance is renowned as an era of incredible progress in art and architecture, it is rarely noted that the 15th century also marked the birth of urbanism as a true academic discipline. The rigour and method behind the conscious conception of a city had been largely missing in Western thought until the moment when prominent Renaissance men pushed forward large-scale urban projects in Italy, such as the reconfiguration of the town of Pienza and the expansion of the city of Ferrara. These works surely inspired Leonardo's decision to rethink the design of medieval cities, with their winding and overcrowded streets and with houses piled against one another. \n\nIt is not easy to identify a coordinated vision of Leonardo's ideal city because of his disordered way of working with notes and sketches. But from the largest collection of Leonardo's papers ever assembled, a series of innovative thoughts can be reconstructed regarding the foundation of a new city along the Ticino River, which runs from Switzerland into Italy and is 248 kilometres long. He designed the city for the easy transport of goods and clean urban spaces, and he wanted a comfortable and spacious city, with well-ordered streets and architecture. He recommended 'high, strong walls', with 'towers and battlements of all necessary and pleasant beauty'. \n\nHis plans for a modern and 'rational' city were consistent with Renaissance ideals. But, in ceeping with his personality, Leonardo included several innovations in his urban design. Leonardo wanted the city to be built on several levels, linked with vertical outdoor staircases. This design can be seen in some of today's high-rise buildings but was unconventional at the time. Indeed, this idea of taking full advantage of the interior spaces wasn't implemented until the 1920s and 1930s, with the birth of the Modernist movement. \n\nWhile in the upper layers of the city, people could walk undisturbed between elegant palaces and streets, the lower layer was the place for services, trade, transport and industry. But the true originality of Leonardo's vision was its fusion of architecture and engineering. Leonardo designed extensive hydraulic plants to create artificial canals throughout the city. The canals, regulated by clocks and basins, were supposed to make it easier for boats to navigate inland. Leonardo also thought that the width of the streets ought to match the average height of the adjacent houses: a rule still followed in many contemporary cities across Italy, to allow access to sun and reduce the risk of damage from earthquakes. \n\nAlthough some of these features existed in Roman cities, before Leonardo's drawings there had never been a multi-level, compact modern city which was thoroughly technically conceived. Indeed, it wasn't until the 19th century that some of his ideas were applied. For example, the subdivision of the city by function - with services and infrastructures located in the lower levels and wide and well-ventilated boulevards and walkways above for residents – is an idea that can be found in Georges-Eugène Haussmann's renovation of Paris under Emperor Napoleon III between 1853 and 1870. \n\nToday, Leonardo's ideas are not simply valid, they actually suggest a way forward for urban planning. Many scholars think that the compact city, built upwards instead of outwards, integrated with nature (especially water systems), with efficient transport infrastructure, could help modern cities become more efficient and sustainable. This is yet another reason why Leonardo was aligned so closely with modern urban planning and centuries ahead of his time.	2026-11-29 19:30:35.140235+07	2	25	\N	0	9	Reading Passage 3 - An ideal city	reading_text	2026-11-29 19:34:39.043133+07
+Image link:\nhttps://drive.google.com/file/d/1fMfw_21W14qB9NkBGZHlNIncezXbIXcF/view?usp=drive_link	2026-12-03 17:16:30.804192+07	2	27	\N	0	11	Questions 5 - 10	reading_text	2026-12-03 17:16:30.804192+07
+PART 4      Questions 1–10\nComplete the notes below.\n\nWrite ONE WORD ONLY for each answer.\n\n--- Pockets ---\n\nReason for choice of subject\n• They are 1 ............................... but can be overlooked by consumers and designers.\n\nPockets in men's clothes\n• Men started to wear 2 ............................... in the 18th century.\n• A 3 ............................... sewed pockets into the lining of the garments.\n• The wearer could use the pockets for small items.\n• Bigger pockets might be made for men who belonged to a certain type of 4 ............................... .\n\nPockets in women's clothes\n• Women's pockets were less 5 ............................... than men's.\n• Women were very concerned about pickpockets.\n• Pockets were produced in pairs using 6 ............................... to link them together.\n• Pockets hung from the women's 7 ............................... under skirts and petticoats.\n• Items such as 8 ............................... could be reached through a gap in the material.\n• Pockets, of various sizes, stayed inside clothing for many decades.\n• When dresses changed shape, hidden pockets had a negative effect on the 9 ............................... of women.\n• Bags called 'pouches' became popular, before women carried a 10 ............................... .	2026-12-03 17:49:34.730359+07	2	29	\N	0	12	Listening Part 4	reading_text	2026-12-03 17:50:10.000678+07
+[ PART 1      Questions 1–10 ]\n\n--- Questions 1–5.---\n\nComplete the notes below. \nWrite ONE WORD ONLY for each answer.\n\nWorking at Milo's Restaurants\n\nBenefits\n• 1 ............................... provided for all staff\n• 2 ............................... during weekdays at all Milo's Restaurants\n• 3 ............................... provided after midnight\n\nPerson specification\n• must be prepared to work well in a team\n• must care about maintaining a high standard of 4 ...............................\n• must have a qualification in 5 ...............................\n\n--- Questions 6–10 ---\n\nComplete the notes below.\nWrite ONE WORD AND/OR A NUMBER for each answer.\n\nJob Title 1: Breakfast supervisor\n\n• Location: 6 ............... Street\n• Job title: Breakfast supervisor\n• Responsibilities include:\n\t• Checking portions, etc. are correct\n\t• Making sure 7 ............... is clean\n• Pay and conditions:\n\t• Starting salary 8 £ ............... per hour\n\t• Start work at 5.30 a.m.\n\nJob Title 2: Junior chef\n\n• Location: City Road\n• Job title: Junior chef\n• Responsibilities include:\n\t• Supporting senior chefs\n\t• Maintaining stock and organising 9 ...............\n• Pay and conditions:\n\t• Annual salary £23,000\n\t• No work on a 10 ............... once a month	2026-12-03 16:50:56.112128+07	2	26	\N	0	10	Listening Part 1	reading_text	2026-12-03 17:55:58.305913+07
+Chart image\nhttps://drive.google.com/file/d/1OaPwMph6cHwmJnH4bKbIYY-wBuHg8hM2/view?usp=drive_link	2026-12-03 18:01:23.878396+07	2	30	\N	0	13	Writing Task 1	reading_text	2026-12-03 18:03:03.891779+07
+"Some university students want to learn about other subjects in addition to their main subjects. Others believe it is more important to give all their time and attention to studying for a qualification."\n\nDiscuss both these views and give your own opinion.	2026-12-03 18:05:14.215775+07	2	31	\N	0	14	Writing Task 2 Topic	reading_text	2026-12-03 18:05:14.215775+07
 \.
 
 
@@ -1056,6 +1095,49 @@ COPY public.question_skills (question_id, skill_id, weight) FROM stdin;
 138	7	0.6
 139	7	0.7
 139	10	0.3
+140	1	1
+141	1	1
+142	1	1
+143	1	1
+144	1	1
+145	1	1
+146	1	1
+147	1	1
+148	1	1
+149	1	1
+151	2	1
+150	2	1
+152	3	0.8
+152	5	0.2
+154	2	1
+153	2	0.2
+153	4	0.8
+155	2	1
+156	2	1
+157	2	0.7
+157	5	0.3
+158	2	0.7
+158	5	0.3
+159	1	1
+160	1	1
+161	1	1
+162	1	1
+163	1	1
+164	1	1
+165	1	1
+166	1	1
+167	1	1
+168	1	1
+169	11	0.2
+169	13	0.2
+169	12	0.2
+169	14	0.2
+169	15	0.2
+170	11	0.2
+170	13	0.2
+170	15	0.2
+170	14	0.2
+170	12	0.2
 \.
 
 
@@ -1203,6 +1285,37 @@ COPY public.questions (answer_key, created_at, created_by_id, difficulty, explan
 ["Roman"]	2026-11-29 19:51:30.174515+07	2	4	\N	\N	9	137	While some cities from 12 .................................... times have aspects that can also be found in Leonardo's designs, his ideas weren't put into practice until long after his death.	gap_fill	2026-11-29 19:51:30.174515+07
 ["Paris"]	2026-11-29 19:51:57.128194+07	2	4	\N	\N	9	138	13 .................................... is one example of a city that was redesigned in the 19th century in the way that Leonardo had envisaged.	gap_fill	2026-11-29 19:51:57.128194+07
 ["outwards"]	2026-11-29 19:53:14.095971+07	2	4	\N	\N	9	139	His ideas are also relevant to today's world, where building 14 .................................... no longer seems to be the best approach.	gap_fill	2026-11-29 19:53:14.095971+07
+["training"]	2026-12-03 17:01:50.213873+07	2	3	\N	\N	10	140	Benefits: 1 ............................... provided for all staff	gap_fill	2026-12-03 17:01:50.213873+07
+["discount"]	2026-12-03 17:02:19.649386+07	2	3	\N	\N	10	141	Benefits: 2 ............................... during weekdays at all Milo's Restaurants	gap_fill	2026-12-03 17:02:19.649386+07
+["taxi"]	2026-12-03 17:02:45.619823+07	2	3	\N	\N	10	142	Benefits: 3 ............................... provided after midnight	gap_fill	2026-12-03 17:02:45.619823+07
+["service"]	2026-12-03 17:03:57.610179+07	2	3	\N	\N	10	143	Person specification: must care about maintaining a high standard of 4 ...............................	gap_fill	2026-12-03 17:03:57.610179+07
+["English"]	2026-12-03 17:04:13.186091+07	2	3	\N	\N	10	144	Person specification: must have a qualification in 5 ...............................	gap_fill	2026-12-03 17:04:13.186091+07
+["Wivenhoe"]	2026-12-03 17:06:39.64004+07	2	3	\N	\N	10	145	Breakfast supervisor. Location: 6 ............... Street	gap_fill	2026-12-03 17:06:39.64004+07
+["equipment"]	2026-12-03 17:07:02.888931+07	2	3	\N	\N	10	146	Breakfast supervisor. Responsibilities include: Making sure 7 ............... is clean	gap_fill	2026-12-03 17:07:02.888931+07
+["9.75"]	2026-12-03 17:07:26.214528+07	2	3	\N	\N	10	147	Breakfast supervisor. Pay and conditions: Starting salary 8 £ ............... per hour	gap_fill	2026-12-03 17:07:26.214528+07
+["deliveries"]	2026-12-03 17:07:50.519263+07	2	3	\N	\N	10	148	Junior chef. Responsibilities include: Maintaining stock and organising 9 ...............	gap_fill	2026-12-03 17:07:50.519263+07
+["Sunday"]	2026-12-03 17:08:04.448866+07	2	3	\N	\N	10	149	Junior chef. Pay and conditions:  No work on a 10 ............... once a month	gap_fill	2026-12-03 17:08:04.448866+07
+{"1": "ii", "2": "iii"}	2026-12-03 17:21:43.914553+07	2	3	\N	{"items": [{"id": "1", "text": "-"}, {"id": "2", "text": "-"}], "choices": [{"id": "i", "text": "A the facilities for cyclists"}, {"id": "ii", "text": "B the impact on the environment"}, {"id": "iii", "text": "C the encouragement of good relations between residents"}, {"id": "iv", "text": "D the low cost of all the accommodation"}, {"id": "v", "text": "E the rural location"}]}	\N	151	Questions 3 and 4\nChoose TWO letters, A-E.\n\nWhich TWO aspects of the planned housing development have people given positive feedback about?	matching	2026-12-03 17:21:43.914553+07
+{"1": "ii", "2": "v"}	2026-12-03 17:19:24.866499+07	2	3	\N	{"items": [{"id": "1", "text": "-"}, {"id": "2", "text": "-"}], "choices": [{"id": "i", "text": "A. It has suitable geographical features."}, {"id": "ii", "text": "B. There is easy access to local facilities."}, {"id": "iii", "text": "C. It has good connections with the airport."}, {"id": "iv", "text": "D. The land is of little agricultural value."}, {"id": "v", "text": "E. It will be convenient for workers."}]}	\N	150	Question 1 and 2\nChoose TWO letters, A-E.\n\nWhat are the TWO main reasons why this site has been chosen for the housing development?	matching	2026-12-03 17:22:01.709403+07
+{"1": "vii", "2": "iii", "3": "iv", "4": "ii", "5": "viii", "6": "i"}	2026-12-03 17:25:44.069545+07	2	4	\N	{"items": [{"id": "1", "text": "5"}, {"id": "2", "text": "6"}, {"id": "3", "text": "7"}, {"id": "4", "text": "8"}, {"id": "5", "text": "9"}, {"id": "6", "text": "10"}], "choices": [{"id": "i", "text": "A"}, {"id": "ii", "text": "B"}, {"id": "iii", "text": "C"}, {"id": "iv", "text": "D"}, {"id": "v", "text": "E"}, {"id": "vi", "text": "F"}, {"id": "vii", "text": "G"}, {"id": "viii", "text": "H"}, {"id": "ix", "text": "I"}]}	11	152	Questions 5-10\n\nLabel the map in the link below. \n<https://drive.google.com/file/d/1fMfw_21W14qB9NkBGZHlNIncezXbIXcF/view?usp=drive_link> \n\nMatch the correct letter, A–I, next to Items 5-10	matching	2026-12-03 17:25:44.069545+07
+"A"	2026-12-03 17:37:37.232881+07	2	3	\N	[{"id": "A", "text": "the number of places producing them"}, {"id": "B", "text": "the contradictions in them"}, {"id": "C", "text": "the lack of scientific data to support them"}]	\N	154	What surprised Adam about observations made at the time?	multiple_choice	2026-12-03 17:37:37.232881+07
+"C"	2026-12-03 17:34:34.431145+07	2	3	\N	[{"id": "A", "text": "It was the most severe eruption in modern times."}, {"id": "B", "text": "It led to the formal study of volcanoes."}, {"id": "C", "text": "It had a profound effect on society."}]	\N	153	Why do the students think the Laki eruption of 1783 is so important?	multiple_choice	2026-12-03 17:37:55.303109+07
+"B"	2026-12-03 17:38:42.282198+07	2	3	\N	[{"id": "A", "text": "People thought it was similar to ordinary fog."}, {"id": "B", "text": "It was associated with health issues."}, {"id": "C", "text": "It completely blocked out the sun for weeks."}]	\N	155	According to Michelle, what did the contemporary sources say about the Laki haze?	multiple_choice	2026-12-03 17:38:42.282198+07
+"B"	2026-12-03 17:39:11.177501+07	2	3	\N	[{"id": "A", "text": "came to the wrong conclusion about the cause of the haze."}, {"id": "B", "text": "was the first to identify the reason for the haze."}, {"id": "C", "text": "supported the opinions of other observers about the haze."}]	\N	156	Adam corrects Michelle when she claims that Benjamin Franklin	multiple_choice	2026-12-03 17:39:11.177501+07
+{"1": "i", "2": "ii"}	2026-12-03 17:41:17.494349+07	2	3	\N	{"items": [{"id": "1", "text": "-"}, {"id": "2", "text": "-"}], "choices": [{"id": "i", "text": "A how widespread the effects were"}, {"id": "ii", "text": "B how long-lasting the effects were"}, {"id": "iii", "text": "C the number of deaths it caused"}, {"id": "iv", "text": "D the speed at which the volcanic ash cloud spread"}, {"id": "v", "text": "E how people ignored the warning signs"}]}	\N	157	Questions 5 and 6\nChoose TWO letters, A-E.\n\nWhich TWO issues following the Laki eruption surprised the students?	matching	2026-12-03 17:41:17.494349+07
+{"1": "iv", "2": "i", "3": "iii", "4": "vi"}	2026-12-03 17:46:37.866571+07	2	3	\N	{"items": [{"id": "1", "text": "7. Iceland"}, {"id": "2", "text": "8. Egypt"}, {"id": "3", "text": "9. UK"}, {"id": "4", "text": "10. USA"}], "choices": [{"id": "i", "text": "A This country suffered the most severe loss of life."}, {"id": "ii", "text": "B The impact on agriculture was predictable."}, {"id": "iii", "text": "C There was a significant increase in deaths of young people."}, {"id": "iv", "text": "D Animals suffered from a sickness."}, {"id": "v", "text": "E This country saw the highest rise in food prices in the world."}, {"id": "vi", "text": "F It caused a particularly harsh"}]}	\N	158	Questions 7-10 \n \nChoose FOUR answers from the box and write the correct letter, A-F, next to items 7-10.	matching	2026-12-03 17:46:37.866571+07
+["convenient"]	2026-12-03 17:50:46.930375+07	2	3	\N	\N	12	159	Reason for choice of subject\n• They are 1 ............................... but can be overlooked by consumers and designers.	gap_fill	2026-12-03 17:50:46.930375+07
+["suits"]	2026-12-03 17:51:33.226185+07	2	4	\N	\N	12	160	Pockets in men's clothes: Men started to wear 2 ............................... in the 18th century.	gap_fill	2026-12-03 17:51:33.226185+07
+["tailor"]	2026-12-03 17:51:59.063246+07	2	4	\N	\N	12	161	Pockets in men's clothes: A 3 ............................... sewed pockets into the lining of the garments.	gap_fill	2026-12-03 17:51:59.063246+07
+["profession"]	2026-12-03 17:52:25.819769+07	2	4	\N	\N	12	162	Pockets in men's clothes:  Bigger pockets might be made for men who belonged to a certain type of 4 ............................... .	gap_fill	2026-12-03 17:52:25.819769+07
+["visible"]	2026-12-03 17:53:10.258441+07	2	3	\N	\N	12	163	Pockets in women's clothes: Women's pockets were less 5 ............................... than men's.	gap_fill	2026-12-03 17:53:10.258441+07
+["string", "strings"]	2026-12-03 17:53:43.489673+07	2	3	\N	\N	12	164	Pockets in women's clothes: Pockets were produced in pairs using 6 ............................... to link them together.	gap_fill	2026-12-03 17:53:43.489673+07
+["waist", "waists"]	2026-12-03 17:54:06.052129+07	2	4	\N	\N	12	165	Pockets in women's clothes: Pockets hung from the women's 7 ............................... under skirts and petticoats.	gap_fill	2026-12-03 17:54:06.052129+07
+["perfume"]	2026-12-03 17:54:23.979439+07	2	4	\N	\N	12	166	Pockets in women's clothes: Items such as 8 ............................... could be reached through a gap in the material.	gap_fill	2026-12-03 17:54:23.979439+07
+["image"]	2026-12-03 17:54:38.295627+07	2	4	\N	\N	12	167	Pockets in women's clothes: When dresses changed shape, hidden pockets had a negative effect on the 9 ............................... of women.	gap_fill	2026-12-03 17:54:38.295627+07
+["handbag"]	2026-12-03 17:55:02.123645+07	2	4	\N	\N	12	168	Pockets in women's clothes: Bags called 'pouches' became popular, before women carried a 10 ............................... .	gap_fill	2026-12-03 17:55:02.123645+07
+["Write at least 150 words."]	2026-12-03 18:02:45.596391+07	2	4	\N	\N	13	169	Write at least 150 words.	gap_fill	2026-12-03 18:02:45.596391+07
+["Write at least 250 words"]	2026-12-03 18:05:59.464031+07	2	5	\N	\N	14	170	Write at least 250 words	gap_fill	2026-12-03 18:05:59.464031+07
 \.
 
 
@@ -1277,6 +1390,12 @@ COPY public.quiz_questions (order_index, question_id, quiz_id) FROM stdin;
 11	137	8
 12	138	8
 13	139	8
+0	153	11
+1	154	11
+2	155	11
+3	156	11
+4	157	11
+5	158	11
 0	115	7
 1	116	7
 2	117	7
@@ -1288,6 +1407,12 @@ COPY public.quiz_questions (order_index, question_id, quiz_id) FROM stdin;
 8	123	7
 9	124	7
 10	125	7
+0	140	9
+1	141	9
+2	142	9
+3	143	9
+4	144	9
+5	145	9
 0	102	6
 1	103	6
 2	104	6
@@ -1301,6 +1426,25 @@ COPY public.quiz_questions (order_index, question_id, quiz_id) FROM stdin;
 10	112	6
 11	113	6
 12	114	6
+6	146	9
+7	147	9
+8	148	9
+9	149	9
+0	150	10
+1	151	10
+2	152	10
+0	159	12
+1	160	12
+2	161	12
+3	162	12
+4	163	12
+5	164	12
+6	165	12
+7	166	12
+8	167	12
+9	168	12
+0	169	13
+0	170	14
 \.
 
 
@@ -1317,6 +1461,12 @@ COPY public.quizzes (created_at, created_by_id, description, kind, lesson_id, qu
 2026-11-29 17:30:46.637772+07	2	\N	lesson	23	6	1200	READING check	2026-11-29 18:43:03.914569+07
 2026-11-29 19:01:33.819952+07	2	\N	lesson	24	7	\N	READING PASSAGE  2 check	2026-11-29 19:01:33.819952+07
 2026-11-29 19:35:09.126026+07	2	\N	lesson	25	8	\N	READING PASSAGE 3 check	2026-11-29 19:35:09.126026+07
+2026-12-03 17:01:50.278583+07	2	\N	lesson	26	9	\N	Listening Part 1 check	2026-12-03 17:01:50.278583+07
+2026-12-03 17:19:24.93743+07	2	\N	lesson	27	10	\N	Listening Part 2 check	2026-12-03 17:19:24.93743+07
+2026-12-03 17:34:34.464421+07	2	\N	lesson	28	11	\N	Listening Part 3 check	2026-12-03 17:34:34.464421+07
+2026-12-03 17:50:46.946918+07	2	\N	lesson	29	12	\N	Listening Part 4 check	2026-12-03 17:50:46.946918+07
+2026-12-03 18:02:45.615774+07	2	\N	lesson	30	13	1200	Writing Task 1 check	2026-12-03 18:02:55.401534+07
+2026-12-03 18:05:59.481558+07	2	\N	lesson	31	14	2400	Writing Task 2 check	2026-12-03 18:06:03.647631+07
 \.
 
 
@@ -1386,21 +1536,21 @@ SELECT pg_catalog.setval('prisma_contract.ledger_id_seq', 1, true);
 -- Name: courses_course_id_seq; Type: SEQUENCE SET; Schema: public; Owner: minhtam
 --
 
-SELECT pg_catalog.setval('public.courses_course_id_seq', 5, true);
+SELECT pg_catalog.setval('public.courses_course_id_seq', 8, true);
 
 
 --
 -- Name: lessons_lesson_id_seq; Type: SEQUENCE SET; Schema: public; Owner: minhtam
 --
 
-SELECT pg_catalog.setval('public.lessons_lesson_id_seq', 25, true);
+SELECT pg_catalog.setval('public.lessons_lesson_id_seq', 34, true);
 
 
 --
 -- Name: passages_media_passage_id_seq; Type: SEQUENCE SET; Schema: public; Owner: minhtam
 --
 
-SELECT pg_catalog.setval('public.passages_media_passage_id_seq', 9, true);
+SELECT pg_catalog.setval('public.passages_media_passage_id_seq', 14, true);
 
 
 --
@@ -1414,7 +1564,7 @@ SELECT pg_catalog.setval('public.question_responses_response_id_seq', 1, false);
 -- Name: questions_question_id_seq; Type: SEQUENCE SET; Schema: public; Owner: minhtam
 --
 
-SELECT pg_catalog.setval('public.questions_question_id_seq', 139, true);
+SELECT pg_catalog.setval('public.questions_question_id_seq', 170, true);
 
 
 --
@@ -1428,7 +1578,7 @@ SELECT pg_catalog.setval('public.quiz_attempts_attempt_id_seq', 2, true);
 -- Name: quizzes_quiz_id_seq; Type: SEQUENCE SET; Schema: public; Owner: minhtam
 --
 
-SELECT pg_catalog.setval('public.quizzes_quiz_id_seq', 8, true);
+SELECT pg_catalog.setval('public.quizzes_quiz_id_seq', 14, true);
 
 
 --
@@ -2069,5 +2219,5 @@ ALTER TABLE ONLY public.user_skill_mastery
 -- PostgreSQL database dump complete
 --
 
-\unrestrict XKdWJMaz71pFHkgIVj0KsXfrxSSaRiebACWRXexQZYyewSc9UPiQHNq3TiWBdPh
+\unrestrict bz5Nz5P76zNeDRrrdgofDexK1LYzMXzxtapbxjytK2XXUwAHLjdU1QqvmvJQsAd
 
