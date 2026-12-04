@@ -19,6 +19,7 @@
     "db:verify": "prisma db verify",
     "seed": "node src/prisma/seed.ts",
     "seed:demo": "node src/prisma/seed-demo.ts",
+    "seed:mock-tests": "node src/prisma/seed-mock-tests.ts",
     "eval": "node src/modules/adaptive/simulator.ts"
   },
   "dependencies": {

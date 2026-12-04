@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, Volume2 } from "lucide-react";
-import type { Passage } from "@/lib/types";
+import type { Passage, SkillCategory } from "@/lib/types";
+import { LinkedText } from "@/components/ui";
 import { cx } from "@/lib/format";
 
 /**
@@ -99,9 +100,10 @@ export function ListeningPlayer({ passage, showScript }: { passage: Passage; sho
   );
 }
 
-export function PassagePane({ passage, revealScript = false }: { passage: Passage; revealScript?: boolean }) {
+/** `skill` is the quiz section's skill: a Listening part may show its question sheet as text. */
+export function PassagePane({ passage, revealScript = false, skill }: { passage: Passage; revealScript?: boolean; skill?: SkillCategory }) {
   const [showScript, setShowScript] = useState(revealScript);
-  const label = passage.kind === "listening" ? "Listening" : "Reading passage";
+  const label = passage.kind === "listening" || skill === "listening" ? "Listening" : "Reading passage";
   // Questions without a passage (grammar, vocabulary...) come with an empty one
   if (passage.kind !== "listening" && passage.paragraphs.length === 0 && !passage.audioScript) {
     return <p className="text-sm text-ink-muted">These questions don&apos;t use a passage. Answer them on the right.</p>;
@@ -125,7 +127,7 @@ export function PassagePane({ passage, revealScript = false }: { passage: Passag
           {passage.paragraphs.map((p, i) => (
             <p key={i} className="text-[15px] leading-[1.85] text-ink">
               {p.label && <span className="mr-2 font-extrabold text-brand">{p.label}</span>}
-              {p.text}
+              <LinkedText text={p.text} />
             </p>
           ))}
         </div>
