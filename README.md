@@ -56,7 +56,7 @@ cp backend/.env.example backend/.env
 # 4. Create the tables and load the sample data
 cd backend
 npm run db:migrate
-npm run seed          # skills, the placement quiz, 3 courses, one account per role
+npm run seed          # skills, the placement quiz, 3 courses, 4 IELTS mock tests, one account per role
 npm run seed:demo     # optional: 6 learners with history, feedback, a discussion, a report
 
 # 5. Start both servers (two terminals)
@@ -178,5 +178,7 @@ applies to an empty database, and starts the Docker image (`.github/workflows/ci
 | pyBKT · EdNet-KT1 (Riiid) | Fitting the BKT parameters; EdNet calibrates the simulated learners and is not included in this repository |
 | Express, Prisma, Joi, Next.js, Tailwind CSS, Vitest, Playwright | See each `package.json` |
 
-Course content in the seed data was written for this project. Estimated bands are practice
-indicators, not official IELTS scores.
+The four "IELTS Mock Test" courses in the seed are real IELTS practice-test material entered by
+the team (Reading and Listening are marked automatically; Writing and Speaking are prompts). The
+other seed content (placement quiz, the three courses) was written for this project with AI help.
+Estimated bands are practice indicators, not official IELTS scores.

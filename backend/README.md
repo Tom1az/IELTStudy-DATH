@@ -32,7 +32,7 @@ cp .env.example .env        # then fill it in, see the table below
 createdb ieltstudy          # your database
 createdb ieltstudy-test     # a second one for the tests (they wipe it)
 npm run db:migrate          # create the tables
-npm run seed                # sample data: skills, placement quiz, 3 courses, 3 accounts
+npm run seed                # sample data: skills, placement quiz, 3 courses, 4 IELTS mock tests, 3 accounts
 npm run seed:demo           # optional: learners with history, feedback, a discussion, a report
 npm run dev                 # http://localhost:3000, restarts when a file changes
 ```
@@ -70,6 +70,7 @@ All use the password in `SEED_PASSWORD`: `admin@ieltstudy.dev`, `instructor@ielt
 | `npm test` | All tests (needs `TEST_DATABASE_URL`) |
 | `npm run typecheck` · `npm run lint` · `npm run format` | TypeScript, ESLint, Prettier |
 | `npm run seed` · `npm run seed:demo` | Sample data (the database must be empty / seeded first) |
+| `npm run seed:mock-tests` | Add the four real IELTS mock tests to a database seeded before they existed; adds nothing twice |
 | `npm run eval` | The recommender's simulated evaluation |
 | `npm run db:migrate` · `npm run db:verify` | Apply migrations · check the database matches the schema |
 | `npm run contract:emit` · `npm run migration:plan` | After editing `schema.prisma` (see section 5) |
@@ -91,6 +92,7 @@ src/
     pagination.ts, where.ts  paging and optional filters for list endpoints
     http-error.ts, jwt.ts, mail.ts, public-user.ts, db-*.ts
   prisma/              schema.prisma (the tables), db.ts (the connection), seed*.ts
+                       (seed-data.ts: content written for the project; seed-mock-tests-data.ts: real IELTS tests)
   config/              bkt-params.json: the fitted BKT parameters (written by ml/fit_bkt.py)
   docs/openapi.yaml    the API contract
   test/                helpers for tests (empty the database, create users, ...)

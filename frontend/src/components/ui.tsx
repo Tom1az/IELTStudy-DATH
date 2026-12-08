@@ -4,8 +4,25 @@ import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, CloudOff, Info, X } from "lucide-react";
 import type { SkillCategory } from "@/lib/types";
-import { SKILL_META, cx, initials } from "@/lib/format";
+import { SKILL_META, cx, initials, splitLinks } from "@/lib/format";
 import { ApiError } from "@/lib/api/client";
+
+/* ───────── Text with clickable links ───────── */
+
+/** Text in which web addresses become links that open in a new tab (e.g. a recording on Google Drive). */
+export function LinkedText({ text }: { text: string }) {
+  return (
+    <>
+      {splitLinks(text).map((part, i) =>
+        part.href ? (
+          <a key={i} href={part.href} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-brand underline">{part.text}</a>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  );
+}
 
 /* ───────── Skill chip / badges ───────── */
 

@@ -151,6 +151,14 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] READMEs rewritten (root, backend, frontend, ml)
 - [x] `ml/` moved to `backend/ml/`, since it only serves the adaptive module; it writes `src/config/bkt-params.json` directly, so the second copy and its CI check are gone
 
+## Real IELTS mock tests (2026-12-04)
+
+- [x] Minh Tâm's four mock tests (branch `dev/minhtam/mockTest`, a database dump) moved into the seed as approved courses: Reading (3 passages, 38 questions), Listening (4 parts, 29 questions), Writing (Task 1 and 2) and Speaking (Parts 1–3); `npm run seed:mock-tests` adds them to an existing database
+- [x] Cleaned on the way: the archived duplicate course and 58 duplicate questions dropped; blanks written as `______` so the quiz player puts the input in place; "Choose TWO" questions marked Y/N per option so the order of the two answers no longer matters; OCR slips fixed ("Al" → "AI"); one wrong explanation and a cut-off option corrected
+- [x] Recording and picture links (Google Drive) are clickable on lesson pages and in the quiz passage pane
+- [ ] Writing and Speaking are prompts only: the platform has no essay or speaking question type
+- [ ] Confirm the source of the test material and credit it in the report
+
 ## Verification
 
 | Phase | Done when |

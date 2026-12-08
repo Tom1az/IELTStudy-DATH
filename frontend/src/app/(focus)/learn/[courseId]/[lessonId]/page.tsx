@@ -10,7 +10,7 @@ import type { SkillCategory } from "@/lib/types";
 import { useAsync } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth-context";
 import { SKILL_META, cx } from "@/lib/format";
-import { ErrorState, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
+import { ErrorState, LinkedText, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
 import { SkillIcon } from "@/components/learning/SkillIcon";
 import { LessonDiscussion } from "@/components/community/LessonDiscussion";
 import { ReportButton } from "@/components/community/ReportButton";
@@ -82,7 +82,7 @@ function Passages({ passages }: { passages: LessonPassage[] }) {
           {p.type === "video" && (p.mediaUrl ? <video controls src={p.mediaUrl} className="mt-3 w-full rounded-lg bg-black" playsInline /> : <p className="mt-2 text-sm text-ink-muted">The video isn&apos;t available.</p>)}
           {p.content && (
             p.type === "reading_text"
-              ? <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink">{p.content}</p>
+              ? <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink"><LinkedText text={p.content} /></p>
               : <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold text-brand">Show transcript</summary><p className="mt-2 whitespace-pre-line leading-relaxed text-ink">{p.content}</p></details>
           )}
         </section>
@@ -172,7 +172,7 @@ export default function LessonPage() {
               </div>
             ) : (
               <>
-                {lesson.content && <p className="mt-6 whitespace-pre-line text-[15px] leading-relaxed text-ink">{lesson.content}</p>}
+                {lesson.content && <p className="mt-6 whitespace-pre-line text-[15px] leading-relaxed text-ink"><LinkedText text={lesson.content} /></p>}
                 {view.passages.length > 0 && <Passages passages={view.passages} />}
               </>
             )}

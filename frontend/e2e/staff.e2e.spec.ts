@@ -50,7 +50,9 @@ test("review flow: instructor builds and submits a course, admin approves, learn
   // A learner finds it in the catalog
   await logout(page);
   await registerLearner(page);
-  await page.goto("/courses");
+  // The catalog shows six courses a page, so search for it (the search is read from the URL)
+  // instead of assuming it is on the first page
+  await page.goto(`/courses?q=${encodeURIComponent(title)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
 

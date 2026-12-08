@@ -213,7 +213,7 @@ export function QuizRunner({ title, skill, sections, initialAnswers = {}, initia
             </button>
           </div>
           <div className={cx("border-t border-line px-6 py-6 lg:block lg:overflow-y-auto lg:border-t-0", passageOpen ? "block animate-rise" : "hidden")}>
-            <PassagePane key={section.id} passage={section.passage} />
+            <PassagePane key={section.id} passage={section.passage} skill={section.skill} />
           </div>
         </section>
 
