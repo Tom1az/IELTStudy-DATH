@@ -48,6 +48,19 @@ LETTERS = {
 }
 SPELLED = re.compile(r"\b[A-Z](?:-[A-Z]){1,}\b")
 
+# Every sentence, and every spelled letter, is brought to the same speech level before the parts
+# are joined, so no voice or word jumps out (measured on the voiced frames only).
+TARGET_DBFS = -20.0
+
+# Pauses, in seconds, modelled on recorded exam dialogues: a short beat between sentences of one
+# turn, a quicker reply after a question, and a clear gap between spelled letters.
+SENTENCE_GAP = 0.32
+AFTER_QUESTION_GAP = 0.38
+LETTER_GAP = 0.24
+TURN_GAP = 0.45
+REPLY_GAP = 0.3  # the other speaker answering a question
+SAME_SPEAKER_GAP = 0.5  # a narrator's next paragraph, or one speaker's next line
+
 # ---------------------------------------------------------------------------------------------
 # Speech
 
@@ -61,32 +74,54 @@ class Voices:
         name, speaker = VOICE_FILES[vid]
         if vid not in self.loaded:
             self.loaded[vid] = PiperVoice.load(str(self.folder / f"{name}.onnx"))
-        # A touch slower than the default, as in exam recordings
-        return self.loaded[vid], SynthesisConfig(speaker_id=speaker, length_scale=1.08, noise_scale=0.6, noise_w_scale=0.7)
+        # A touch slower than the default, as in exam recordings. Low noise settings keep the
+        # intonation steady from one sentence to the next instead of varying at random.
+        return self.loaded[vid], SynthesisConfig(speaker_id=speaker, length_scale=1.06, noise_scale=0.45, noise_w_scale=0.55)
 
-    def _raw(self, vid: str, text: str) -> np.ndarray:
+    def _sentences(self, vid: str, text: str) -> list[tuple[np.ndarray, str]]:
+        """Each sentence Piper makes of `text`, trimmed and levelled, with its phonemes."""
         voice, cfg = self._voice(vid)
-        chunks = [c.audio_int16_array for c in voice.synthesize(text, syn_config=cfg)]
-        audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.int16)
-        return trim(audio)
+        out = []
+        for chunk in voice.synthesize(text, syn_config=cfg):
+            audio = trim(chunk.audio_int16_array)
+            if audio.size:
+                out.append((level(audio), "".join(chunk.phonemes)))
+        return out
+
+    def _speak(self, vid: str, text: str) -> list[np.ndarray]:
+        """The sentences of `text` joined with natural pauses (a little longer after a question)."""
+        parts: list[np.ndarray] = []
+        for i, (audio, phonemes) in enumerate(self._sentences(vid, text)):
+            if i:
+                parts.append(silence(AFTER_QUESTION_GAP if prev.rstrip().endswith("?") else SENTENCE_GAP))
+            parts.append(audio)
+            prev = phonemes
+        return parts
 
     def say(self, vid: str, text: str) -> np.ndarray:
-        """Speaks text; spelled words such as H-A-R-T-L-E-Y are read one letter at a time."""
+        """Speaks one turn. Spelled words such as H-A-R-T-L-E-Y are read letter by letter, each
+        letter with list intonation (a comma after it, a full stop after the last) and brought to
+        the same level as the rest of the turn, so the voice doesn't jump."""
         parts: list[np.ndarray] = []
         pos = 0
         for m in SPELLED.finditer(text):
             before = text[pos : m.start()].strip()
             if before:
-                parts += [self._raw(vid, before), silence(0.25)]
-            for i, letter in enumerate(m.group(0).split("-")):
+                parts += self._speak(vid, before) + [silence(SENTENCE_GAP)]
+            letters = m.group(0).split("-")
+            for i, letter in enumerate(letters):
                 if i:
-                    parts.append(silence(0.16))
-                parts.append(self._raw(vid, f"[[ {LETTERS[letter]} ]]"))
-            parts.append(silence(0.3))
+                    parts.append(silence(LETTER_GAP))
+                mark = "." if i == len(letters) - 1 else ","
+                # A single letter sounds louder than a sentence at the same level, so it sits a little lower
+                parts += [level(a, TARGET_DBFS - 1.5) for a, _ in self._sentences(vid, f"[[ {LETTERS[letter]} ]]{mark}")]
+            parts.append(silence(SENTENCE_GAP))
             pos = m.end()
         rest = text[pos:].strip(" .")
         if rest:
-            parts.append(self._raw(vid, text[pos:].strip()))
+            parts += self._speak(vid, text[pos:].strip())
+        while parts and not parts[-1].any():
+            parts.pop()  # no trailing pause: the caller decides the gap after a turn
         return np.concatenate(parts) if parts else silence(0.1)
 
 
@@ -103,6 +138,38 @@ def trim(audio: np.ndarray, threshold: int = 300) -> np.ndarray:
     return audio[max(0, loud[0] - pad) : loud[-1] + pad]
 
 
+def _biquad_gain(b: list[float], a: list[float], freqs: np.ndarray, rate: float) -> np.ndarray:
+    z = np.exp(-2j * np.pi * freqs / rate)
+    return np.abs((b[0] + b[1] * z + b[2] * z**2) / (a[0] + a[1] * z + a[2] * z**2))
+
+
+def k_weighted(x: np.ndarray) -> np.ndarray:
+    """The signal as loudness meters hear it (ITU-R BS.1770 K-weighting: a high shelf that
+    counts the 2-4 kHz region more, and a low cut), applied in the frequency domain."""
+    freqs = np.fft.rfftfreq(len(x), 1 / SR)
+    shelf = _biquad_gain([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585], freqs, 48000)
+    lowcut = _biquad_gain([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621], freqs, 48000)
+    return np.fft.irfft(np.fft.rfft(x) * shelf * lowcut, n=len(x))
+
+
+def level(audio: np.ndarray, target_dbfs: float = TARGET_DBFS) -> np.ndarray:
+    """Scales speech so its voiced frames sit at `target_dbfs` of K-weighted level, so a deep
+    voice and a bright one sound equally loud, without clipping."""
+    x = audio.astype(np.float32)
+    frame = int(SR * 0.02)
+    n = len(x) // frame
+    if n == 0:
+        return audio
+    rms = np.sqrt((x[: n * frame].reshape(n, frame) ** 2).mean(axis=1))
+    voiced = rms > rms.max() * 0.1
+    if not voiced.any():
+        return audio
+    weighted = k_weighted(x)[: n * frame].reshape(n, frame)[voiced]
+    gain = 10 ** (target_dbfs / 20) * 32768 / float(np.sqrt((weighted**2).mean()))
+    gain = min(gain, 0.98 * 32767 / max(1.0, float(np.abs(x).max())))
+    return np.clip(x * gain, -32768, 32767).astype(np.int16)
+
+
 def write_wav(path: Path, audio: np.ndarray) -> None:
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
@@ -115,26 +182,47 @@ def ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-y", "-v", "error", *args], check=True)
 
 
-# Broadcast loudness (EBU R128 style, -16 LUFS for speech on the web), 44.1 kHz
-LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100"
+# Broadcast loudness (EBU R128 style, -16 LUFS for speech on the web), 44.1 kHz. Two passes:
+# measure, then apply one fixed gain (linear mode), so the level never drifts within a file.
+LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"
+
+
+def loudnorm_filter(wav: Path) -> str:
+    probe = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(wav), "-af", f"{LOUDNORM}:print_format=json", "-f", "null", "-"],
+        capture_output=True, text=True, check=True,
+    ).stderr
+    start = probe.rindex("{")
+    m = json.loads(probe[start : probe.index("}", start) + 1])
+    return (
+        f"{LOUDNORM}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+        f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,aresample=44100"
+    )
+
+
+def turn_gap(previous: dict, line: dict) -> float:
+    """The pause before `line`: a quick reply to a question, a normal hand-over between speakers,
+    and a longer breath when the same voice carries on (a narrator's next paragraph)."""
+    if previous.get("speaker", "") == line.get("speaker", ""):
+        return SAME_SPEAKER_GAP
+    return REPLY_GAP if previous["text"].rstrip().endswith("?") else TURN_GAP
 
 
 def build_audio(spec: dict, voices: Voices, out: Path) -> None:
     parts = [silence(0.6)]
     previous = None
     for line in spec["lines"]:
-        speaker = line.get("speaker", "")
-        vid = spec["voices"][speaker]
+        vid = spec["voices"][line.get("speaker", "")]
         if previous is not None:
-            parts.append(silence(0.75 if speaker != previous else 0.45))
+            parts.append(silence(turn_gap(previous, line)))
         parts.append(voices.say(vid, line.get("tts") or line["text"]))
-        previous = speaker
+        previous = line
     parts.append(silence(1.0))
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "a.wav"
         write_wav(wav, np.concatenate(parts))
         # Constant bit rate, so the browser's time bar and seeking are exact
-        ffmpeg("-i", str(wav), "-af", LOUDNORM, "-ac", "1", "-c:a", "libmp3lame", "-b:a", "96k", "-map_metadata", "-1", str(out))
+        ffmpeg("-i", str(wav), "-af", loudnorm_filter(wav), "-ac", "1", "-c:a", "libmp3lame", "-b:a", "96k", "-map_metadata", "-1", str(out))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -392,7 +480,7 @@ def build_video(spec: dict, voices: Voices, out: Path) -> None:
             "-i", str(wav),
             "-vf", f"fps={FPS},format=yuv420p",
             "-c:v", "libx264", "-preset", "slow", "-tune", "stillimage", "-crf", "20",
-            "-af", LOUDNORM, "-c:a", "aac", "-b:a", "128k", "-ac", "1",
+            "-af", loudnorm_filter(wav), "-c:a", "aac", "-b:a", "128k", "-ac", "1",
             "-shortest", "-movflags", "+faststart", "-map_metadata", "-1",
             str(out),
         )

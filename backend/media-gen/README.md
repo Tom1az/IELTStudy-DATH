@@ -33,10 +33,19 @@ After changing a transcript, also update existing databases with `npm run seed:s
 ## How it works
 
 - Speech: [Piper](https://github.com/rhasspy/piper) neural voices, offline, slightly slower than
-  their default speed. Spelled words (`W-H-I-T-C-O-M-B-E`) are spoken one letter at a time, and a
-  line can carry phonemes (`tts` in `seed-media.ts`) to force a stress, e.g. PREsent / preSENT.
-- Audio: loudness normalised to −16 LUFS, 44.1 kHz, constant bit rate (so the time bar and
-  seeking in the browser are exact).
+  their default speed and with less random variation, so a voice keeps the same tone from one
+  sentence to the next. A line can carry phonemes (`tts` in `seed-media.ts`) to force a stress,
+  e.g. PREsent / preSENT.
+- Spelled words (`W-H-I-T-C-O-M-B-E`): one letter at a time, each at the same level, with the
+  rising tone of a list and a falling tone on the last letter, as a person spells a name.
+- Level: every sentence is brought to the same perceived loudness (K-weighted, as in ITU-R
+  BS.1770) before the lines are joined, so no speaker or sentence is much louder than the rest.
+  The finished file is then normalised to −16 LUFS in two passes with one fixed gain, which keeps
+  those differences small.
+- Pauses: about 0.3 s between sentences, a little longer after a question, 0.3 s when someone
+  answers a question, 0.45 s when the speaker changes otherwise, and 0.5 s when the same speaker
+  goes on with a new line.
+- Audio: 44.1 kHz, constant bit rate (so the time bar and seeking in the browser are exact).
 - Video: slides drawn with Pillow in the app's colours and font (Plus Jakarta Sans), one image per
   spoken point, cross-faded, encoded with H.264 + AAC and `+faststart`. Every segment is a whole
   number of frames, so picture and sound stay in step.
