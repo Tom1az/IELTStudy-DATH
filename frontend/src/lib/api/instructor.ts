@@ -234,6 +234,11 @@ export const instructorApi = {
     return question;
   },
 
+  /** A lesson's quiz made in one go, from questions already created (the add-lesson form). */
+  async createLessonQuiz(lessonId: number, title: string, questionIds: number[]) {
+    await backendRequest("POST", "/quizzes", { kind: "lesson", lessonId, title, timeLimitSeconds: null, questionIds });
+  },
+
   /**
    * Takes a question out of its quiz, then deletes it. A quiz can't be empty, so removing
    * its last question deletes the quiz. Both fail with 409 once learners have used them.

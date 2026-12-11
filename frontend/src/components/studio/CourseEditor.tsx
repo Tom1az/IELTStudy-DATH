@@ -15,6 +15,9 @@ import { SkillTile } from "@/components/learning/SkillIcon";
 import { CourseStatusPill } from "@/components/studio/CourseStatusPill";
 import { LessonStatusPill } from "@/components/studio/LessonStatusPill";
 import { SkillPicker } from "@/components/studio/SkillPicker";
+import { PassageForm, type PassageDraft } from "@/components/studio/PassageForm";
+import { QuestionForm, checkQuestion } from "@/components/studio/QuestionForm";
+import type { QuestionInput } from "@/lib/api/instructor";
 
 type Tab = "lessons" | "details";
 
@@ -27,17 +30,51 @@ function nextOrderIndex(lessons: BackendLesson[], kind: BackendLesson["kind"]) {
   return max + 1;
 }
 
+const PASSAGE_TYPE: Record<PassageDraft["type"], string> = { reading_text: "Reading text", listening_audio: "Recording", video: "Video" };
+const QUESTION_TYPE: Record<QuestionInput["questionType"], string> = {
+  multiple_choice: "Multiple choice", error_identification: "Error identification", true_false_not_given: "True / False / Not Given", gap_fill: "Gap fill", matching: "Matching",
+};
+
+/**
+ * A new lesson with, optionally, its passages (text, recordings, videos) and quiz questions,
+ * all created together. Passages and questions are kept here until "Create lesson"; a question
+ * can point at a passage written in the same form (by a temporary negative id).
+ */
 function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendCourse; lessons: BackendLesson[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const router = useRouter();
   const [f, setF] = useState({ title: "", kind: "core" as BackendLesson["kind"], content: "", skillIds: [] as string[] });
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState("");
+  const [passages, setPassages] = useState<(PassageDraft & { key: number })[]>([]);
+  const [questions, setQuestions] = useState<QuestionInput[]>([]);
+  const [passageForm, setPassageForm] = useState<number | "new" | null>(null);
+  const [questionForm, setQuestionForm] = useState<number | "new" | null>(null);
+  const [nextKey, setNextKey] = useState(-1);
+
+  const savePassage = (d: PassageDraft) => {
+    if (passageForm === "new") { setPassages([...passages, { ...d, key: nextKey }]); setNextKey(nextKey - 1); }
+    else setPassages(passages.map((p) => (p.key === passageForm ? { ...d, key: p.key } : p)));
+    setPassageForm(null);
+  };
+  const removePassage = (key: number) => {
+    setPassages(passages.filter((p) => p.key !== key));
+    // Questions that pointed at it no longer have a passage
+    setQuestions(questions.map((q) => (q.passageId === key ? { ...q, passageId: null } : q)));
+  };
+  const saveQuestion = async (q: QuestionInput) => {
+    const problem = checkQuestion(q);
+    if (problem) throw new Error(problem);
+    setQuestions(questionForm === "new" ? [...questions, q] : questions.map((x, i) => (i === questionForm ? q : x)));
+    setQuestionForm(null);
+  };
 
   const save = async () => {
-    setPending(true);
     setErrs({});
+    setPending("Creating the lesson…");
+    let lessonId: number | null = null;
     try {
-      await instructorApi.createLesson(course.courseId, {
+      const lesson = await instructorApi.createLesson(course.courseId, {
         title: f.title,
         content: f.content.trim() || null,
         kind: f.kind,
@@ -45,29 +82,109 @@ function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendC
         // Lesson tags say what the lesson teaches; unlike questions, their weights don't need to add up to 1
         skills: f.skillIds.map((id) => ({ skillId: Number(id), weight: 1 })),
       });
+      lessonId = lesson.lessonId;
+      // Passages in order, uploading each file first; remember their real ids for the questions
+      const ids = new Map<number, number>();
+      for (const [i, p] of passages.entries()) {
+        setPending(p.file ? `Uploading ${p.file.name} (${i + 1} of ${passages.length})…` : `Saving passage ${i + 1} of ${passages.length}…`);
+        const mediaPath = p.file ? await instructorApi.uploadMedia(p.file) : null;
+        const saved = await instructorApi.createPassage({ lessonId, type: p.type, title: p.title || null, content: p.content || null, mediaPath });
+        ids.set(p.key, saved.passageId);
+      }
+      if (questions.length > 0) {
+        const questionIds: number[] = [];
+        for (const [i, q] of questions.entries()) {
+          setPending(`Saving question ${i + 1} of ${questions.length}…`);
+          const passageId = q.passageId === null ? null : ids.get(q.passageId) ?? null;
+          questionIds.push((await instructorApi.createQuestion({ ...q, passageId })).questionId);
+        }
+        await instructorApi.createLessonQuiz(lessonId, `${f.title.trim()} check`, questionIds);
+      }
       toast(course.status === "approved" ? "Draft lesson created. Submit it for review when it's ready." : "Lesson created.");
       onDone();
     } catch (e) {
-      if (e instanceof ApiError && e.fields) setErrs(e.fields);
-      else toast((e as Error).message, "error");
+      if (lessonId === null) {
+        if (e instanceof ApiError && e.fields) setErrs(e.fields);
+        else toast((e as Error).message, "error");
+      } else {
+        // The lesson exists: finish what is missing in the lesson editor rather than make it twice
+        toast(`The lesson was created, but this step failed: ${(e as Error).message} Finish it in the lesson editor.`, "error");
+        router.push(`/instructor/lessons/${lessonId}`);
+      }
     } finally {
-      setPending(false);
+      setPending("");
     }
   };
 
+  const passageOptions = passages.map((p, i) => ({ passageId: p.key, title: p.title || `${PASSAGE_TYPE[p.type]} ${i + 1}` }));
   return (
-    <Modal open onClose={onClose} title="Add a lesson" wide footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={save} disabled={pending}>{pending && <Spinner className="h-4 w-4" />}Create lesson</button></>}>
-      {course.status === "approved" && <Alert tone="info" className="mb-4">This course is live, so the new lesson starts as a draft. Add its text, recordings, videos and quiz, then submit it: learners see it once an admin approves it.</Alert>}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextInput label="Title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} error={errs.title} placeholder="e.g. Diagram labelling" />
-        <Select label="Kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as BackendLesson["kind"] })}>
-          <option value="core">Core: part of the course sequence</option>
-          <option value="remedial">Remedial: only reached through recommendations</option>
-        </Select>
-        <div className="sm:col-span-2"><TextArea label="Lesson text (Markdown)" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} error={errs.content} /></div>
-        <div className="sm:col-span-2"><SkillPicker value={f.skillIds} onChange={(v) => setF({ ...f, skillIds: v })} error={errs.skills} /></div>
-      </div>
-    </Modal>
+    <>
+      <Modal open onClose={onClose} title="Add a lesson" wide footer={<>
+        {pending && <span className="mr-auto self-center text-sm text-ink-muted" aria-live="polite">{pending}</span>}
+        <button className="btn-ghost" onClick={onClose} disabled={!!pending}>Cancel</button>
+        <button className="btn-primary" onClick={save} disabled={!!pending}>{pending && <Spinner className="h-4 w-4" />}Create lesson</button>
+      </>}>
+        {course.status === "approved" && <Alert tone="info" className="mb-4">This course is live, so the new lesson starts as a draft. Submit it when it&apos;s ready: learners see it once an admin approves it.</Alert>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput label="Title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} error={errs.title} placeholder="e.g. Diagram labelling" />
+          <Select label="Kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as BackendLesson["kind"] })}>
+            <option value="core">Core: part of the course sequence</option>
+            <option value="remedial">Remedial: only reached through recommendations</option>
+          </Select>
+          <div className="sm:col-span-2"><TextArea label="Lesson text (Markdown)" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} error={errs.content} /></div>
+          <div className="sm:col-span-2"><SkillPicker value={f.skillIds} onChange={(v) => setF({ ...f, skillIds: v })} error={errs.skills} /></div>
+        </div>
+
+        <section className="mt-6" aria-labelledby="new-passages-h">
+          <div className="flex items-center justify-between gap-2">
+            <h3 id="new-passages-h" className="text-base font-extrabold">Passages and media <span className="text-sm font-normal text-ink-muted">(optional)</span></h3>
+            <button type="button" className="btn-outline btn-sm" onClick={() => setPassageForm("new")} disabled={!!pending}><Plus className="h-3.5 w-3.5" /> Add passage</button>
+          </div>
+          {passages.length === 0 ? <p className="mt-2 text-sm text-ink-muted">A reading text, a recording or a video. You can also add them later.</p> : (
+            <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
+              {passages.map((p, i) => (
+                <li key={p.key} className="flex items-center gap-3 px-4 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{passageOptions[i].title}</p>
+                    <p className="truncate text-xs text-ink-muted">{PASSAGE_TYPE[p.type]}{p.file ? ` · ${p.file.name}` : ""}</p>
+                  </div>
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setPassageForm(p.key)} disabled={!!pending}><Pencil className="h-3.5 w-3.5" /> Edit</button>
+                  <button type="button" className="rounded p-1.5 text-ink-muted hover:text-danger" onClick={() => removePassage(p.key)} disabled={!!pending} aria-label={`Remove ${passageOptions[i].title}`}><Trash2 className="h-4 w-4" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="mt-6" aria-labelledby="new-questions-h">
+          <div className="flex items-center justify-between gap-2">
+            <h3 id="new-questions-h" className="text-base font-extrabold">Quiz questions <span className="text-sm font-normal text-ink-muted">(optional)</span></h3>
+            <button type="button" className="btn-outline btn-sm" onClick={() => setQuestionForm("new")} disabled={!!pending}><Plus className="h-3.5 w-3.5" /> Add question</button>
+          </div>
+          {questions.length === 0 ? <p className="mt-2 text-sm text-ink-muted">The questions become the lesson&apos;s quiz. You can also add them later.</p> : (
+            <ol className="mt-2 divide-y divide-line rounded-xl border border-line">
+              {questions.map((q, i) => (
+                <li key={i} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="w-5 text-sm font-bold">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm">{q.questionText}</p>
+                    <p className="truncate text-xs text-ink-muted">{QUESTION_TYPE[q.questionType]}{q.passageId !== null ? ` · ${passageOptions.find((p) => p.passageId === q.passageId)?.title ?? ""}` : ""}</p>
+                  </div>
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setQuestionForm(i)} disabled={!!pending}><Pencil className="h-3.5 w-3.5" /> Edit</button>
+                  <button type="button" className="rounded p-1.5 text-ink-muted hover:text-danger" onClick={() => setQuestions(questions.filter((_, j) => j !== i))} disabled={!!pending} aria-label={`Remove question ${i + 1}`}><Trash2 className="h-4 w-4" /></button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </Modal>
+      {passageForm !== null && (
+        <PassageForm draft={passageForm === "new" ? null : passages.find((p) => p.key === passageForm) ?? null} onClose={() => setPassageForm(null)} onDraft={savePassage} />
+      )}
+      {questionForm !== null && (
+        <QuestionForm question={questionForm === "new" ? null : questions[questionForm]} passages={passageOptions} saveLabel="Done" onClose={() => setQuestionForm(null)} onSave={saveQuestion} />
+      )}
+    </>
   );
 }
 
