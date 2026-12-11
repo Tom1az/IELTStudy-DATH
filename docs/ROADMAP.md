@@ -21,6 +21,7 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 | Remedial content | `lessons.kind = remedial`: outside the gated sequence, reached only through recommendations | Decided | Phase 1 |
 | Course editing after approval | Approved courses are locked; the instructor withdraws to draft, edits and resubmits | Decided | Phase 2 |
 | Auth tokens | JWT in the response body, 1 day, no refresh token; the user is reloaded from the database on every request | Decided | Phase 2 |
+| Seed media | The seed courses' recordings and videos are committed under `frontend/public/media/seed/` (about 23 MB) and served by the frontend; their passages use `seed/...` paths, which the backend turns into `/media/...` URLs instead of signing them | Decided (2026-12-11) | Backlog |
 | Public catalog | Guests may read the approved catalog without logging in: `GET /courses`, `GET /courses/{id}`, its lesson outline (no content) and `GET /skills`. A token, if sent, must be valid. Enrolling, lessons and quizzes still need an account | Decided (2026-12-11) | Backlog |
 | Practice quizzes | Need a lesson (API rule), so they follow the lesson's access and lock rules | Decided | Phase 2 |
 | Recommender ranking | Keep the hybrid score from `advanced/`: `0.50·cos(need, tags) + 0.25·urgency + kind bonus (remedial 0.20, core 0.05) + level 0.10 + enrolled 0.08 + post-quiz 0.12 − 0.35 if completed`, top 3 with a −0.15 same-skill penalty (full text in `openapi.yaml`, `GET /recommendations`) | Decided (2026-11-24) | Phase 3 |
@@ -165,6 +166,16 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Guests browse the approved courses and their lesson outlines; "Enroll" sends them to sign-up first (`optionalAuthenticate` in `shared/middlewares/auth.ts`)
 - [x] Drafts, pending and rejected courses stay hidden from guests (404), and lesson content, enrolment and quizzes still need an account
 - [x] Backend integration tests and the E2E guest test cover it
+
+## Content quality and media (2026-12-11)
+
+- [x] AI-written questions reviewed: error-identification items show their sentence, answer letters are balanced (was 22 of 27 "B"), every question has an explanation, gap fills accept common variants
+- [x] Recordings for the placement test and the Foundations quiz, 7 lesson practice recordings, 10 lesson videos: synthetic speech (Piper) generated from `seed-media.ts`, checked with Whisper (`backend/media-gen/`)
+- [x] `seed/` media paths are served by the frontend (`frontend/public/media/seed/`), not Supabase Storage
+- [x] Quiz player plays the real file with an exact time bar, seeking and pause/resume; the browser-speech fallback resumes from the last word
+- [x] Mock-test Drive recordings, maps and charts play inside the page (Drive preview)
+- [x] `npm run seed:sync-content` updates older databases without losing history
+- [ ] Ask the owner of the mock-test Drive files to share each one as "Anyone with the link", or the embedded players stay blank
 
 ## Verification
 

@@ -71,6 +71,7 @@ All use the password in `SEED_PASSWORD`: `admin@ieltstudy.dev`, `instructor@ielt
 | `npm run typecheck` · `npm run lint` · `npm run format` | TypeScript, ESLint, Prettier |
 | `npm run seed` · `npm run seed:demo` | Sample data (the database must be empty / seeded first) |
 | `npm run seed:mock-tests` | Add the four real IELTS mock tests to a database seeded before they existed; adds nothing twice |
+| `npm run seed:sync-content` | Bring an older seeded database up to date with the seed content: rewritten questions (saved answers keep pointing at the option chosen) and the lesson recordings and videos. Keeps accounts and history; changes nothing the second time |
 | `npm run eval` | The recommender's simulated evaluation |
 | `npm run db:migrate` · `npm run db:verify` | Apply migrations · check the database matches the schema |
 | `npm run contract:emit` · `npm run migration:plan` | After editing `schema.prisma` (see section 5) |
@@ -92,12 +93,14 @@ src/
     pagination.ts, where.ts  paging and optional filters for list endpoints
     http-error.ts, jwt.ts, mail.ts, public-user.ts, db-*.ts
   prisma/              schema.prisma (the tables), db.ts (the connection), seed*.ts
-                       (seed-data.ts: content written for the project; seed-mock-tests-data.ts: real IELTS tests)
+                       (seed-data.ts: content written for the project; seed-mock-tests-data.ts: real IELTS tests;
+                       seed-media.ts: transcripts and scripts of the lesson recordings and videos)
   config/              bkt-params.json: the fitted BKT parameters (written by ml/fit_bkt.py)
   docs/openapi.yaml    the API contract
   test/                helpers for tests (empty the database, create users, ...)
 migrations/            database migrations (generated, never edit by hand)
 ml/                    Python: fits the BKT parameters offline (ml/README.md); not in the Docker image
+media-gen/             Python: builds the seed courses' recordings and videos (media-gen/README.md)
 ```
 
 Inside a module the file names say what each file does:
