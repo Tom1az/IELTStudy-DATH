@@ -73,7 +73,7 @@ flowchart TD
     LV --> Q["Quiz của lesson"]
 ```
 
-1. Duyệt catalog `/courses` (3 course mẫu: Beginner, Intermediate, Advanced). Chưa đăng nhập mà bấm Enroll thì được chuyển đến `/register`.
+1. Duyệt catalog `/courses` (3 khóa luyện kỹ năng Beginner, Intermediate, Advanced và 4 khóa Mock Test). Khách chưa đăng nhập cũng xem được danh mục và đề cương khóa học; bấm Enroll thì được chuyển đến `/register`.
 2. Enroll, rồi vào lesson đầu tiên.
 3. **Một module là một lesson.** Course là danh sách các lesson `core` theo `order_index`. ⏳ Lesson N+1 chỉ mở khi các skill trong quiz của lesson N đạt ngưỡng (quy tắc mở khoá chốt ở Phase 3 Gate).
 4. Learner đọc passage, nghe audio, xem video, và lưu tiến độ (`in_progress` → `completed`).

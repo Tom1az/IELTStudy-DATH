@@ -40,7 +40,7 @@ security:
   - bearerAuth: []
 tags:
   - name: Auth
-    description: Register and log in. These are the only public endpoints.
+    description: Register and log in. Public, like the catalog reads (`GET /courses`, `GET /courses/{courseId}`, its lessons, and `GET /skills`).
   - name: Profile
     description: The logged-in user.
   - name: Admin
@@ -496,7 +496,8 @@ paths:
       tags: [Skills]
       operationId: listSkills
       summary: List the skill taxonomy
-      description: "Roles: learner, instructor, admin. Read-only: `skillCode` is the fixed key the BKT parameters use."
+      description: "Public (guests and every role). Read-only: `skillCode` is the fixed key the BKT parameters use."
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - name: category
           in: query
@@ -524,9 +525,11 @@ paths:
     get:
       tags: [Courses]
       operationId: listCatalog
+      security: [{}, { bearerAuth: [] }]
       summary: The course catalog (approved courses)
       description: |
-        Roles: learner, instructor, admin. `isEnrolled` tells a learner whether they are enrolled.
+        Public: guests may browse without a token. A token, if sent, must be valid (else 401).
+        `isEnrolled` tells a logged-in learner whether they are enrolled.
         Oldest course first. `q` matches the title, the description or a lesson title (case-insensitive).
       parameters:
         - name: level
@@ -696,9 +699,10 @@ paths:
     get:
       tags: [Courses]
       operationId: getCourse
+      security: [{}, { bearerAuth: [] }]
       summary: Get a course
       description: |
-        Roles: learner, instructor, admin. Anyone can see an approved course.
+        Public for approved courses: guests may read them without a token.
         Courses in other statuses are visible only to their owner and admins (404 for everyone else).
       responses:
         "200":
@@ -927,10 +931,11 @@ paths:
     get:
       tags: [Lessons]
       operationId: listLessons
+      security: [{}, { bearerAuth: [] }]
       summary: List a course's lessons
       description: |
-        Roles: learner, instructor, admin (same visibility as the course).
-        Core lessons come first in `orderIndex` order, then remedial lessons.
+        Public, with the same visibility as the course: guests see the outline of an approved course
+        (titles, kinds, skills; never lesson content). Core lessons come first in `orderIndex` order, then remedial lessons.
         For learners, each lesson also has `progress` and `locked`.
       responses:
         "200":

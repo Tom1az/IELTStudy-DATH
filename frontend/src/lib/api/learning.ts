@@ -244,11 +244,7 @@ export const catalogApi = {
   }> {
     const page = Math.max(1, params.page ?? 1);
     const pageSize = params.pageSize ?? 20;
-    const empty: Paginated<CourseSummary> = { items: [], page, pageSize, total: 0, totalPages: 1 };
-
-    // The catalog needs a token (only /auth/* is public), so logged-out visitors see no courses
-    if (!getToken()) return { courses: [], coursesPage: empty, lessons: [] };
-
+    // The catalog is public: logged-out visitors browse the same approved courses
     const q = (params.q ?? "").trim();
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (q) query.set("q", q);
@@ -308,8 +304,9 @@ export const catalogApi = {
       course: summarize(course, lessons, categories),
       sections: syllabusSections(lessons, categories),
       enrollment: course.isEnrolled ? toEnrollment({ courseId: course.courseId, lessons }) : null,
-      // The backend only sends `isEnrolled` to learners, so its absence means a staff account
-      canEnroll: course.isEnrolled === undefined ? { ok: false, reason: "Only learner accounts can enroll." } : { ok: true },
+      // The backend only sends `isEnrolled` to learners, so its absence means a staff account, or a
+      // logged-out visitor (who may enroll: the button sends them to sign up first)
+      canEnroll: course.isEnrolled === undefined && getToken() ? { ok: false, reason: "Only learner accounts can enroll." } : { ok: true },
     };
   },
 

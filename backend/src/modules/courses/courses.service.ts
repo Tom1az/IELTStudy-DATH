@@ -47,16 +47,18 @@ export const isCourseOwner = (course: CourseRow, user: PublicUser) => {
   return course.instructorId === user.userId;
 };
 
-// Everyone sees approved courses. Other statuses are visible only to the owner and admins.
-export const canSeeCourse = (course: CourseRow, user: PublicUser) => {
+// Everyone sees approved courses, guests (no user) included. Other statuses are visible only to
+// the owner and admins.
+export const canSeeCourse = (course: CourseRow, user: PublicUser | undefined) => {
   if (course.status === "approved") return true;
+  if (!user) return false;
   if (user.role === "admin") return true;
   return isCourseOwner(course, user);
 };
 
 // Loads a course the user may see. A course they may not see gets the same 404 as a missing
 // one, so the API doesn't reveal that it exists.
-export const findVisibleCourse = async (courseId: number, user: PublicUser) => {
+export const findVisibleCourse = async (courseId: number, user: PublicUser | undefined) => {
   const course = await Courses.first({ courseId });
   if (!course || !canSeeCourse(course, user)) {
     throw httpError(404, "Course not found");

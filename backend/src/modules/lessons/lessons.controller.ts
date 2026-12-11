@@ -32,20 +32,21 @@ const replaceSkillTags = async (tx: Orm, lessonId: number, skills: SkillWeight[]
   }
 };
 
+// The lesson outline (titles, kinds, skills; no content). Guests may read it for approved courses.
 // Core lessons first in orderIndex order, then remedial lessons in orderIndex order.
 // The enum values are stored as text, and "core" sorts before "remedial" alphabetically.
 const listLessons = async (req: Request, res: Response) => {
-  const course = await findVisibleCourse(req.value!.params!.courseId, req.user!);
+  const course = await findVisibleCourse(req.value!.params!.courseId, req.user);
 
   const rows = await orm.Lessons.where({ courseId: course.courseId })
     .orderBy([(l) => l.kind.asc(), (l) => l.orderIndex.asc(), (l) => l.lessonId.asc()])
     .all();
 
-  const lessons = await buildLessons(rows, req.user!);
+  const lessons = await buildLessons(rows, req.user);
 
   // Which lessons this learner has unlocked yet (modules/adaptive/gating.service.ts)
-  if (req.user!.role === "learner") {
-    const gates = await computeCourseLessonGates(req.user!.userId, course.courseId);
+  if (req.user?.role === "learner") {
+    const gates = await computeCourseLessonGates(req.user.userId, course.courseId);
     return res.status(200).json({
       lessons: lessons.map((lesson) =>
         gates.get(lesson.lessonId)?.locked ? { ...lesson, locked: true } : lesson,
