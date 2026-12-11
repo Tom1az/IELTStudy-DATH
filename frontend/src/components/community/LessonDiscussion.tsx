@@ -12,7 +12,7 @@ import { ReportButton } from "@/components/community/ReportButton";
 const PAGE_SIZE = 10;
 
 /** A textarea with a submit button, for a new comment, a reply or an edit. */
-function Composer({ initial = "", placeholder, submitLabel, onSubmit, onCancel, autoFocus }: {
+export function Composer({ initial = "", placeholder, submitLabel, onSubmit, onCancel, autoFocus }: {
   initial?: string; placeholder: string; submitLabel: string; onSubmit: (body: string) => Promise<void>; onCancel?: () => void; autoFocus?: boolean;
 }) {
   const [body, setBody] = useState(initial);
@@ -43,7 +43,7 @@ function Composer({ initial = "", placeholder, submitLabel, onSubmit, onCancel, 
   );
 }
 
-function CommentItem({ comment, isReply, onReply, onChanged }: {
+export function CommentItem({ comment, isReply, onReply, onChanged }: {
   comment: LessonComment; isReply?: boolean; onReply?: () => void; onChanged: () => void;
 }) {
   const { user } = useAuth();

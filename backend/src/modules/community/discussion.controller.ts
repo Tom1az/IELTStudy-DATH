@@ -1,6 +1,12 @@
 // Lesson comments and content reports (the admin side of reports is in admin.routes.ts).
 import type { Request, Response } from "express";
-import { createComment, listComments, removeComment, updateComment } from "./comments.service.ts";
+import {
+  createComment,
+  listComments,
+  listInstructorDiscussions,
+  removeComment,
+  updateComment,
+} from "./comments.service.ts";
 import { createReport, handleReport, listReports } from "./reports.service.ts";
 import type { ReportStatus, ReportTargetType } from "./reports.service.ts";
 import type { PageQuery } from "../../shared/pagination.ts";
@@ -10,6 +16,15 @@ const listLessonComments = async (req: Request, res: Response) => {
   return res.status(200).json({
     ...(await listComments(req.value!.params!.lessonId, req.user!, paging)),
     message: "Comments",
+  });
+};
+
+// GET /instructor/discussions
+const listMyDiscussions = async (req: Request, res: Response) => {
+  const query: PageQuery & { status?: "unanswered" | "all"; courseId?: number } = req.value!.query;
+  return res.status(200).json({
+    ...(await listInstructorDiscussions(req.user!, query)),
+    message: "Discussions",
   });
 };
 
@@ -59,6 +74,7 @@ const patchReport = async (req: Request, res: Response) => {
 
 export default {
   listLessonComments,
+  listMyDiscussions,
   postLessonComment,
   patchComment,
   deleteComment,

@@ -1,7 +1,7 @@
 // Lesson discussion (contract: Discussion). Whoever may open a lesson may read and write its
 // comments. One level of replies. Removal is a soft delete (deleted_at, deleted_by_id), so a
 // removed comment with replies stays as a placeholder.
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import { and, not, or } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";
 import { httpError } from "../../shared/http-error.ts";
 import type { PageQuery } from "../../shared/pagination.ts";
@@ -170,6 +170,15 @@ export const createComment = async (
       deletedAt: null,
       deletedById: null,
     });
+    // A new question on a lesson: tell the course's instructor, who answers from the studio
+    if (!parent && course.instructorId !== viewer.userId) {
+      await notify(tx.orm.public, course.instructorId, {
+        type: "comment.new",
+        title: `${viewer.fullName} commented on "${lesson.title}"`,
+        body: input.body.length > 200 ? `${input.body.slice(0, 199)}…` : input.body,
+        link: `/instructor/discussions#comment-${created.commentId}`,
+      });
+    }
     if (parent && parent.userId !== viewer.userId) {
       await notify(tx.orm.public, parent.userId, {
         type: "comment.reply",
@@ -234,4 +243,78 @@ export const removeComment = async (
   };
   if (options.orm) await apply(options.orm);
   else await db.transaction((tx) => apply(tx.orm.public));
+};
+
+// The studio's discussion inbox: top-level comments on every lesson of the instructor's courses,
+// newest first, with their replies. "unanswered" keeps the threads the instructor hasn't replied
+// to yet (and didn't start).
+export const listInstructorDiscussions = async (
+  viewer: PublicUser,
+  query: PageQuery & { status?: "unanswered" | "all"; courseId?: number },
+) => {
+  const courses = await orm.Courses.where((c) =>
+    query.courseId === undefined
+      ? c.instructorId.eq(viewer.userId)
+      : and(c.instructorId.eq(viewer.userId), c.courseId.eq(query.courseId)),
+  ).all();
+  const lessons =
+    courses.length > 0
+      ? await orm.Lessons.where((l) => l.courseId.in(courses.map((c) => c.courseId))).all()
+      : [];
+  if (lessons.length === 0) return { threads: [], ...pageMeta(0, query) };
+
+  const courseById = new Map(courses.map((c) => [c.courseId, c]));
+  const lessonById = new Map(lessons.map((l) => [l.lessonId, l]));
+  const unansweredOnly = query.status === "unanswered";
+  const topLevel = orm.LessonComments.where((c) =>
+    unansweredOnly
+      ? and(
+          c.lessonId.in([...lessonById.keys()]),
+          c.parentId.isNull(),
+          c.deletedAt.isNull(),
+          c.userId.neq(viewer.userId),
+          not(c.replies.some((r) => and(r.userId.eq(viewer.userId), r.deletedAt.isNull()))),
+        )
+      : and(c.lessonId.in([...lessonById.keys()]), c.parentId.isNull(), c.deletedAt.isNull()),
+  );
+
+  const { limit, offset } = pageWindow(query);
+  const [{ count }, rows] = await Promise.all([
+    topLevel.aggregate((agg) => ({ count: agg.count() })),
+    topLevel
+      .orderBy([(c) => c.createdAt.desc(), (c) => c.commentId.desc()])
+      .limit(limit)
+      .offset(offset)
+      .all(),
+  ]);
+  const replies =
+    rows.length > 0
+      ? await orm.LessonComments.where((c) =>
+          and(c.parentId.in(rows.map((r) => r.commentId)), c.deletedAt.isNull()),
+        )
+          .orderBy([(c) => c.createdAt.asc(), (c) => c.commentId.asc()])
+          .all()
+      : [];
+  const authors = await loadAuthors([...rows, ...replies]);
+
+  return {
+    threads: rows.map((row) => {
+      const lesson = lessonById.get(row.lessonId)!;
+      const course = courseById.get(lesson.courseId)!;
+      const threadReplies = replies.filter((r) => r.parentId === row.commentId);
+      return {
+        lesson: { lessonId: lesson.lessonId, title: lesson.title },
+        course: { courseId: course.courseId, title: course.title },
+        answered: threadReplies.some((r) => r.userId === viewer.userId),
+        comment: toComment(
+          row,
+          authors,
+          course,
+          viewer,
+          threadReplies.map((r) => toComment(r, authors, course, viewer)),
+        ),
+      };
+    }),
+    ...pageMeta(count, query),
+  };
 };

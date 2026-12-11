@@ -16,6 +16,7 @@ export type NotificationType =
   | "attempt.feedback"
   | "attempt.time_up"
   | "comment.reply"
+  | "comment.new"
   | "report.handled";
 
 export type NotificationInput = {

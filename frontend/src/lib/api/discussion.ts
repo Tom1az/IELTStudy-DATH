@@ -104,7 +104,33 @@ const toReport = (r: BackendReport): ContentReport => ({
   at: r.createdAt,
 });
 
+/** A thread in the instructor's discussion inbox: the comment, its lesson and course. */
+export interface DiscussionThread {
+  lesson: { id: string; title: string };
+  course: { id: string; title: string };
+  /** I (the instructor) have replied to it. */
+  answered: boolean;
+  comment: LessonComment;
+}
+
 export const discussionApi = {
+  /** The studio inbox: threads on my lessons. "unanswered" keeps those I haven't replied to. */
+  async inbox(params: { status?: "unanswered" | "all"; courseId?: string; page?: number; pageSize?: number } = {}): Promise<Paginated<DiscussionThread>> {
+    const query = new URLSearchParams({ status: params.status ?? "unanswered", page: String(Math.max(1, params.page ?? 1)), pageSize: String(params.pageSize ?? 10) });
+    if (params.courseId) query.set("courseId", params.courseId);
+    const res = await backendRequest<PageMeta & { threads: { lesson: { lessonId: number; title: string }; course: { courseId: number; title: string }; answered: boolean; comment: BackendComment }[] }>("GET", `/instructor/discussions?${query}`);
+    return {
+      items: res.threads.map((t) => ({
+        lesson: { id: String(t.lesson.lessonId), title: t.lesson.title },
+        course: { id: String(t.course.courseId), title: t.course.title },
+        answered: t.answered,
+        comment: toComment(t.comment),
+      })),
+      page: res.page, pageSize: res.pageSize, total: res.total, totalPages: res.totalPages,
+    };
+  },
+
+
   /** Top-level comments newest first, each with its replies. */
   async list(lessonId: string, page = 1, pageSize = 10): Promise<Paginated<LessonComment>> {
     const res = await backendRequest<PageMeta & { comments: BackendComment[] }>("GET", `/lessons/${lessonId}/comments?page=${page}&pageSize=${pageSize}`);

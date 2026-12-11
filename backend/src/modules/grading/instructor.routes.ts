@@ -3,6 +3,8 @@ import express from "express";
 import { authenticate, authorize } from "../../shared/middlewares/auth.ts";
 import { idSchema, validateBody, validateParams, validateQuery } from "../../shared/validator.ts";
 
+import discussionController from "../community/discussion.controller.ts";
+import { discussionInboxQuerySchema } from "../community/community.schemas.ts";
 import coursesController from "../courses/courses.controller.ts";
 import gradingController from "./grading.controller.ts";
 import { feedbackInputSchema, submissionsQuerySchema } from "./grading.schemas.ts";
@@ -28,5 +30,12 @@ router.put(
   gradingController.putFeedback,
 );
 router.get("/learners", gradingController.listLearners);
+
+// Comments on my lessons, to answer from the studio
+router.get(
+  "/discussions",
+  validateQuery(discussionInboxQuerySchema),
+  discussionController.listMyDiscussions,
+);
 
 export default router;

@@ -165,6 +165,61 @@ describe("lesson discussion", () => {
   });
 });
 
+describe("instructor discussion inbox", () => {
+  const inbox = (userId: number, query = "") =>
+    request(app)
+      .get(`/api/v1/instructor/discussions${query}`)
+      .set("Authorization", authHeader(userId));
+
+  it("lists my lessons' threads, keeps the unanswered ones, and tags my reply as instructor", async () => {
+    const { instructor, alice, bob, course, lesson } = await setUp();
+    const { user: other } = await createTestUser({ role: "instructor" });
+    const otherCourse = await createTestCourse({ instructorId: other.userId, status: "approved" });
+    const otherLesson = await createTestLesson({ courseId: otherCourse.courseId });
+    await enrollTestUser(alice.userId, otherCourse.courseId);
+
+    const question = await post(lesson.lessonId, alice.userId, { body: "Why is it C?" });
+    await post(lesson.lessonId, bob.userId, { body: "Thanks!" });
+    await post(otherLesson.lessonId, alice.userId, { body: "Not my instructor's lesson" });
+
+    // The instructor is told about each new question on their lessons
+    const told = await db.orm.public.Notifications.where({
+      userId: instructor.userId,
+      type: "comment.new",
+    }).all();
+    expect(told).toHaveLength(2);
+    expect(told[0]!.link).toMatch(/^\/instructor\/discussions#comment-\d+$/);
+
+    const before = await inbox(instructor.userId);
+    expect(before.status).toBe(200);
+    expect(before.body.total).toBe(2);
+    expect(before.body.threads[1]).toMatchObject({
+      lesson: { lessonId: lesson.lessonId },
+      course: { courseId: course.courseId },
+      answered: false,
+      comment: { body: "Why is it C?", replies: [] },
+    });
+
+    const reply = await post(lesson.lessonId, instructor.userId, {
+      body: "Because of the word 'however'.",
+      parentId: question.body.comment.commentId,
+    });
+    expect(reply.status).toBe(201);
+    expect(reply.body.comment.author).toMatchObject({ role: "instructor" });
+
+    const unanswered = await inbox(instructor.userId);
+    expect(
+      unanswered.body.threads.map((t: { comment: { body: string } }) => t.comment.body),
+    ).toEqual(["Thanks!"]);
+    const all = await inbox(instructor.userId, "?status=all");
+    expect(all.body.total).toBe(2);
+    expect(all.body.threads[1]).toMatchObject({ answered: true });
+    expect(all.body.threads[1].comment.replies[0].author.role).toBe("instructor");
+
+    expect((await inbox(alice.userId)).status).toBe(403);
+  });
+});
+
 describe("content reports", () => {
   it("reports a comment once, the admin resolves it and removes the comment, and the reporter is told", async () => {
     const { alice, bob, admin, lesson } = await setUp();

@@ -11,6 +11,7 @@ import { Alert, ConfirmDialog, ErrorState, PageLoader, Select, Spinner, StatusPi
 import { SkillPicker } from "@/components/studio/SkillPicker";
 import { PassageForm } from "./PassageForm";
 import { QuestionForm } from "./QuestionForm";
+import { LessonDiscussion } from "@/components/community/LessonDiscussion";
 
 const TYPE_LABEL = {
   multiple_choice: "Multiple choice",
@@ -191,6 +192,8 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
           </section>
         ))}
       </div>
+
+      <LessonDiscussion lessonId={String(lesson.lessonId)} />
 
       {passageForm && <PassageForm lessonId={lesson.lessonId} passage={passageForm === "new" ? null : passageForm} onClose={() => setPassageForm(null)} onSaved={() => { setPassageForm(null); reload(true); }} />}
       {questionForm && <QuestionForm question={questionForm.question} passages={lesson.passages} onClose={() => setQuestionForm(null)} onSave={saveQuestion} />}
