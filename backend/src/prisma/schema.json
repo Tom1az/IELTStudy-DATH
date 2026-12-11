@@ -152,6 +152,27 @@
               }
             ]
           },
+          "LessonStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "published",
+                "value": "published"
+              },
+              {
+                "name": "draft",
+                "value": "draft"
+              },
+              {
+                "name": "pending_review",
+                "value": "pending_review"
+              },
+              {
+                "name": "rejected",
+                "value": "rejected"
+              }
+            ]
+          },
           "MediaType": {
             "codecId": "pg/text@1",
             "members": [
@@ -1368,6 +1389,33 @@
                   "kind": "scalar"
                 }
               },
+              "reviewFeedback": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "LessonStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "submittedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
               "title": {
                 "nullable": false,
                 "type": {
@@ -1423,6 +1471,15 @@
                 },
                 "orderIndex": {
                   "column": "order_index"
+                },
+                "reviewFeedback": {
+                  "column": "review_feedback"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "submittedAt": {
+                  "column": "submitted_at"
                 },
                 "title": {
                   "column": "title"
@@ -4068,6 +4125,16 @@
                   "expression": "order_index >= 0",
                   "name": "lessons_order_index_nonnegative_a6202c44",
                   "prefix": "lessons_order_index_nonnegative"
+                },
+                {
+                  "expression": "status <> 'rejected' OR review_feedback IS NOT NULL",
+                  "name": "lessons_rejection_has_feedback_2718b32d",
+                  "prefix": "lessons_rejection_has_feedback"
+                },
+                {
+                  "expression": "\"status\" IN ('published', 'draft', 'pending_review', 'rejected')",
+                  "name": "lessons_status_check_65eb6b7f",
+                  "prefix": "lessons_status_check"
                 }
               ],
               "columns": {
@@ -4115,6 +4182,31 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
+                "review_feedback": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "published"
+                  },
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "LessonStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "submitted_at": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true
+                },
                 "title": {
                   "codecId": "sql/varchar@1",
                   "dataType": "pg/varchar",
@@ -4156,6 +4248,14 @@
                   ],
                   "name": "lessons_course_id_order_index_idx_5402b12d",
                   "prefix": "lessons_course_id_order_index_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "status"
+                  ],
+                  "name": "lessons_status_idx_e98638ab",
+                  "prefix": "lessons_status_idx",
                   "unique": false
                 }
               ],
@@ -5773,6 +5873,15 @@
                 "remedial"
               ]
             },
+            "LessonStatus": {
+              "kind": "valueSet",
+              "values": [
+                "published",
+                "draft",
+                "pending_review",
+                "rejected"
+              ]
+            },
             "MediaType": {
               "kind": "valueSet",
               "values": [
@@ -5845,7 +5954,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2548419a316991fbbaba314e5abf94fd181495b31ff1fdc62b3673306581759b"
+    "storageHash": "b6ff7cdb3dca2c028fbd8524d5b51f310b942003070ee7c5415cb581fbcb96ab"
   },
   "execution": {
     "executionHash": "f66a20028e561bf574919eabc35b047d99b89d899a97b69c64b104eacd6c9f34",

@@ -39,8 +39,8 @@ const findOwnPassage = async (passageId: number, user: PublicUser) => {
 // Diagnostic passages (no lesson) belong to no course, so there is no status to check.
 const assertLessonEditable = async (lessonId: number | null, user: PublicUser) => {
   if (lessonId === null) return;
-  const { course } = await findVisibleLesson(lessonId, user);
-  assertEditable(course);
+  const { course, lesson } = await findVisibleLesson(lessonId, user);
+  assertEditable(course, lesson);
 };
 
 const createPassage = async (req: Request, res: Response) => {
@@ -67,11 +67,11 @@ const createPassage = async (req: Request, res: Response) => {
       throw httpError(403, "Instructors must attach a passage to one of their lessons");
     }
   } else {
-    const { course } = await findVisibleLesson(lessonId, user);
+    const { course, lesson } = await findVisibleLesson(lessonId, user);
     if (user.role !== "admin" && !isCourseOwner(course, user)) {
       throw httpError(403, "You can only add passages to your own lessons");
     }
-    assertEditable(course);
+    assertEditable(course, lesson);
   }
 
   assertHasPayload(type, content ?? null, mediaPath ?? null);

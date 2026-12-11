@@ -86,7 +86,7 @@ describe("POST /api/v1/courses/:courseId/lessons", () => {
     expect(await db.orm.public.Lessons.all()).toHaveLength(0);
   });
 
-  it("returns 409 on an approved course", async () => {
+  it("adds a draft lesson to an approved course, for an admin to review", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
     const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
     const skill = await createTestSkill();
@@ -101,7 +101,8 @@ describe("POST /api/v1/courses/:courseId/lessons", () => {
         skills: [{ skillId: skill.skillId, weight: 1 }],
       });
 
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(201);
+    expect(res.body.lesson.status).toBe("draft");
   });
 });
 

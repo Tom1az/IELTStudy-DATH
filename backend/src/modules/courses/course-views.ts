@@ -104,7 +104,9 @@ const countCoreLessons = async (courseIds: number[]) => {
   const counts = new Map<number, number>();
   if (courseIds.length === 0) return counts;
 
-  const lessons = await orm.Lessons.where((l) => and(l.courseId.in(courseIds), l.kind.eq("core")))
+  const lessons = await orm.Lessons.where((l) =>
+    and(l.courseId.in(courseIds), l.kind.eq("core"), l.status.eq("published")),
+  )
     .select("courseId")
     .all();
   for (const lesson of lessons) {
@@ -265,6 +267,10 @@ export const buildLessons = async (lessons: LessonRow[], viewer: PublicUser | un
       title: lesson.title,
       kind: lesson.kind,
       orderIndex: lesson.orderIndex,
+      // Review of a lesson added to an approved course; learners only ever see "published"
+      status: lesson.status,
+      reviewFeedback: viewer && viewer.role !== "learner" ? lesson.reviewFeedback : null,
+      submittedAt: viewer && viewer.role !== "learner" ? lesson.submittedAt : null,
       skills: tagsByLesson.get(lesson.lessonId) ?? [],
     };
 

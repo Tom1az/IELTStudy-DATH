@@ -161,7 +161,7 @@ export const generateRecommendationRows = async (
   const courseById = new Map(courses.map((c) => [c.courseId, c]));
   const courseIds = courses.map((c) => c.courseId);
   const [lessons, enrollments, progress] = await Promise.all([
-    orm.Lessons.where((l) => l.courseId.in(courseIds)).all(),
+    orm.Lessons.where((l) => and(l.courseId.in(courseIds), l.status.eq("published"))).all(),
     orm.Enrollments.where({ userId }).all(),
     orm.LessonProgress.where({ userId }).all(),
   ]);

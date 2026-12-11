@@ -183,10 +183,9 @@ describe("instructor discussion inbox", () => {
     await post(otherLesson.lessonId, alice.userId, { body: "Not my instructor's lesson" });
 
     // The instructor is told about each new question on their lessons
-    const told = await db.orm.public.Notifications.where({
-      userId: instructor.userId,
-      type: "comment.new",
-    }).all();
+    const told = (
+      await db.orm.public.Notifications.where({ userId: instructor.userId }).all()
+    ).filter((n) => n.type === "comment.new");
     expect(told).toHaveLength(2);
     expect(told[0]!.link).toMatch(/^\/instructor\/discussions#comment-\d+$/);
 

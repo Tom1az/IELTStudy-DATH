@@ -246,6 +246,11 @@ const approveCourse = async (req: Request, res: Response) => {
     },
     "Only courses waiting for review can be approved",
     async (orm, approved) => {
+      // The admin reviewed the whole course, so every lesson in it goes live
+      await orm.Lessons.where((l) =>
+        and(l.courseId.eq(approved.courseId), l.status.neq("published")),
+      ).updateAndCount({ status: "published", reviewFeedback: null });
+
       // When was it last approved? Read before this approval's own audit entry is written.
       const previous = await orm.AdminAuditLogs.where((a) =>
         and(a.action.eq(varchar<64>("course.approve")), a.targetId.eq(approved.courseId)),

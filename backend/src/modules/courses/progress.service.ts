@@ -15,7 +15,9 @@ export const progressPercent = (completed: number, total: number) =>
 export const loadCoreProgress = async (courseIds: number[], userIds?: number[]) => {
   const coreLessons =
     courseIds.length > 0
-      ? await orm.Lessons.where((l) => and(l.courseId.in(courseIds), l.kind.eq("core")))
+      ? await orm.Lessons.where((l) =>
+          and(l.courseId.in(courseIds), l.kind.eq("core"), l.status.eq("published")),
+        )
           .select("lessonId", "courseId")
           .all()
       : [];

@@ -4,7 +4,7 @@ import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";
 import { httpError } from "../../shared/http-error.ts";
 import type { PublicUser } from "../../shared/public-user.ts";
-import { EDITABLE_STATUSES } from "../courses/courses.service.ts";
+import { EDITABLE_STATUSES, LESSON_DRAFT_STATUSES } from "../courses/courses.service.ts";
 import type { SkillWeight } from "../skills/skills.service.ts";
 
 const orm = db.orm.public;
@@ -202,12 +202,20 @@ export const assertQuestionEditable = async (questionId: number) => {
   if (lessonIds.length === 0) return;
 
   const lessons = await orm.Lessons.where((l) => l.lessonId.in(lessonIds))
-    .select("courseId")
+    .select("courseId", "status")
     .all();
-  const lockedCourse = await orm.Courses.where((c) =>
-    and(c.courseId.in(lessons.map((lesson) => lesson.courseId)), c.status.notIn(EDITABLE_STATUSES)),
-  ).first();
-  if (lockedCourse) {
+  const courses = await orm.Courses.where((c) =>
+    c.courseId.in(lessons.map((lesson) => lesson.courseId)),
+  ).all();
+  const statusOf = new Map(courses.map((c) => [c.courseId, c.status]));
+  // Locked unless every lesson using it can still change: in a draft or rejected course, or a
+  // draft or rejected lesson added to an approved course
+  const locked = lessons.some((lesson) => {
+    const status = statusOf.get(lesson.courseId)!;
+    if (EDITABLE_STATUSES.includes(status)) return false;
+    return !(status === "approved" && LESSON_DRAFT_STATUSES.includes(lesson.status));
+  });
+  if (locked) {
     throw httpError(409, "A quiz in a course that isn't draft or rejected uses this question");
   }
 };

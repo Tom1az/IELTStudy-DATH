@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'2548419a316991fbbaba314e5abf94fd181495b31ff1fdc62b3673306581759b'>;
+  StorageHashBase<'b6ff7cdb3dca2c028fbd8524d5b51f310b942003070ee7c5415cb581fbcb96ab'>;
 export type ExecutionHash =
   ExecutionHashBase<'f66a20028e561bf574919eabc35b047d99b89d899a97b69c64b104eacd6c9f34'>;
 export type ProfileHash =
@@ -310,6 +310,9 @@ export type FieldOutputTypes = {
       readonly kind: 'core' | 'remedial';
       readonly lessonId: CodecTypes['pg/int4@1']['output'];
       readonly orderIndex: CodecTypes['pg/int4@1']['output'];
+      readonly reviewFeedback: CodecTypes['pg/text@1']['output'] | null;
+      readonly status: 'published' | 'draft' | 'pending_review' | 'rejected';
+      readonly submittedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
       readonly title: Varchar<255>;
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
     };
@@ -530,6 +533,9 @@ export type FieldInputTypes = {
       readonly kind: 'core' | 'remedial';
       readonly lessonId: CodecTypes['pg/int4@1']['input'];
       readonly orderIndex: CodecTypes['pg/int4@1']['input'];
+      readonly reviewFeedback: CodecTypes['pg/text@1']['input'] | null;
+      readonly status: 'published' | 'draft' | 'pending_review' | 'rejected';
+      readonly submittedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
       readonly title: CodecTypes['sql/varchar@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
     };
@@ -755,6 +761,9 @@ export type StorageColumnTypes = {
       readonly kind: 'core' | 'remedial';
       readonly lesson_id: CodecTypes['pg/int4@1']['output'];
       readonly order_index: CodecTypes['pg/int4@1']['output'];
+      readonly review_feedback: CodecTypes['pg/text@1']['output'] | null;
+      readonly status: 'published' | 'draft' | 'pending_review' | 'rejected';
+      readonly submitted_at: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
       readonly title: Varchar<255>;
       readonly updated_at: CodecTypes['pg/timestamptz-temporal@1']['output'];
     };
@@ -975,6 +984,9 @@ export type StorageColumnInputTypes = {
       readonly kind: 'core' | 'remedial';
       readonly lesson_id: CodecTypes['pg/int4@1']['input'];
       readonly order_index: CodecTypes['pg/int4@1']['input'];
+      readonly review_feedback: CodecTypes['pg/text@1']['input'] | null;
+      readonly status: 'published' | 'draft' | 'pending_review' | 'rejected';
+      readonly submitted_at: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
       readonly title: CodecTypes['sql/varchar@1']['input'];
       readonly updated_at: CodecTypes['pg/timestamptz-temporal@1']['input'];
     };
@@ -1222,6 +1234,9 @@ export namespace Models {
     kind: 'core' | 'remedial';
     lessonId: CodecTypes['pg/int4@1']['output'];
     orderIndex: CodecTypes['pg/int4@1']['output'];
+    reviewFeedback: CodecTypes['pg/text@1']['output'] | null;
+    status: 'published' | 'draft' | 'pending_review' | 'rejected';
+    submittedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
     title: Varchar<255>;
     updatedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
     course: public_Courses;
@@ -2262,6 +2277,28 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly review_feedback: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'published'>;
+                  };
+                  readonly many: false;
+                };
+                readonly submitted_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly title: {
                   readonly dataType: 'pg/varchar';
                   readonly codecId: 'sql/varchar@1';
@@ -2283,6 +2320,12 @@ type ContractBase = Omit<
                   readonly name: 'lessons_course_id_order_index_idx_5402b12d';
                   readonly prefix: 'lessons_course_id_order_index_idx';
                   readonly columns: readonly ['course_id', 'order_index'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'lessons_status_idx_e98638ab';
+                  readonly prefix: 'lessons_status_idx';
+                  readonly columns: readonly ['status'];
                   readonly unique: false;
                 },
               ];
@@ -3539,6 +3582,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['core', 'remedial'];
             };
+            readonly LessonStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['published', 'draft', 'pending_review', 'rejected'];
+            };
             readonly MediaType: {
               readonly kind: 'valueSet';
               readonly values: readonly ['reading_text', 'listening_audio', 'video'];
@@ -4320,6 +4367,21 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly reviewFeedback: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly submittedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
               readonly title: {
                 readonly nullable: false;
                 readonly type: {
@@ -4360,6 +4422,9 @@ type ContractBase = Omit<
                 readonly kind: { readonly column: 'kind' };
                 readonly lessonId: { readonly column: 'lesson_id' };
                 readonly orderIndex: { readonly column: 'order_index' };
+                readonly reviewFeedback: { readonly column: 'review_feedback' };
+                readonly status: { readonly column: 'status' };
+                readonly submittedAt: { readonly column: 'submitted_at' };
                 readonly title: { readonly column: 'title' };
                 readonly updatedAt: { readonly column: 'updated_at' };
               };
@@ -5492,6 +5557,15 @@ type ContractBase = Omit<
               { readonly name: 'remedial'; readonly value: 'remedial' },
             ];
           };
+          readonly LessonStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'published'; readonly value: 'published' },
+              { readonly name: 'draft'; readonly value: 'draft' },
+              { readonly name: 'pending_review'; readonly value: 'pending_review' },
+              { readonly name: 'rejected'; readonly value: 'rejected' },
+            ];
+          };
           readonly MediaType: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -5575,6 +5649,12 @@ type ContractBase = Omit<
           readonly LessonKind: readonly [
             { readonly name: 'core'; readonly value: 'core' },
             { readonly name: 'remedial'; readonly value: 'remedial' },
+          ];
+          readonly LessonStatus: readonly [
+            { readonly name: 'published'; readonly value: 'published' },
+            { readonly name: 'draft'; readonly value: 'draft' },
+            { readonly name: 'pending_review'; readonly value: 'pending_review' },
+            { readonly name: 'rejected'; readonly value: 'rejected' },
           ];
           readonly MediaType: readonly [
             { readonly name: 'reading_text'; readonly value: 'reading_text' },

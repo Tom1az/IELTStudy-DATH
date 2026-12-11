@@ -31,6 +31,17 @@ enum LessonKind {
   remedial = "remedial"
 }
 
+// A lesson's own review state. It matters only once the course is approved: lessons added to a
+// live course start as drafts and reach learners after an admin approves them. Approving a whole
+// course publishes all its lessons.
+enum LessonStatus {
+  @@type("pg/text@1")
+  published      = "published"
+  draft          = "draft"
+  pending_review = "pending_review"
+  rejected       = "rejected"
+}
+
 enum MediaType {
   @@type("pg/text@1")
   reading_text    = "reading_text"
@@ -123,18 +134,23 @@ model Courses {
 }
 
 model Lessons {
-  lessonId   Int                  @id @default(autoincrement()) @map("lesson_id")
-  courseId   Int                  @map("course_id")
-  title      VarChar(255)
-  content    String?
-  kind       LessonKind           @default(core)
-  orderIndex Int                  @map("order_index")
-  createdAt  temporal.createdAt() @map("created_at")
-  updatedAt  temporal.updatedAt() @map("updated_at")
-  course     Courses              @relation(fields: [courseId], references: [courseId], onDelete: Cascade, index: false)
+  lessonId       Int                  @id @default(autoincrement()) @map("lesson_id")
+  courseId       Int                  @map("course_id")
+  title          VarChar(255)
+  content        String?
+  kind           LessonKind           @default(core)
+  orderIndex     Int                  @map("order_index")
+  status         LessonStatus         @default(published)
+  reviewFeedback String?              @map("review_feedback")
+  submittedAt    DateTime?            @map("submitted_at")
+  createdAt      temporal.createdAt() @map("created_at")
+  updatedAt      temporal.updatedAt() @map("updated_at")
+  course         Courses              @relation(fields: [courseId], references: [courseId], onDelete: Cascade, index: false)
 
   @@index([courseId, orderIndex])
+  @@index([status])
   @@check(expression: "order_index >= 0", name: "lessons_order_index_nonnegative")
+  @@check(expression: "status <> 'rejected' OR review_feedback IS NOT NULL", name: "lessons_rejection_has_feedback")
   @@map("lessons")
 }
 

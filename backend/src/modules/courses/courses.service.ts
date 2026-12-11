@@ -36,12 +36,33 @@ export type LessonRow = {
   content: string | null;
   kind: "core" | "remedial";
   orderIndex: number;
+  status: LessonStatus;
+  reviewFeedback: string | null;
+  submittedAt: Temporal.Instant | null;
   createdAt: Temporal.Instant;
   updatedAt: Temporal.Instant;
 };
 
 // Content inside a course (lessons, passages, quizzes) may only change in these statuses
 export const EDITABLE_STATUSES: CourseStatus[] = ["draft", "rejected"];
+
+// A lesson's own review state (schema.prisma, LessonStatus). Only lessons added to an approved
+// course use it: they are drafts until an admin approves them.
+export type LessonStatus = "published" | "draft" | "pending_review" | "rejected";
+
+// The statuses in which a lesson of an approved course can still be edited by its owner
+export const LESSON_DRAFT_STATUSES: LessonStatus[] = ["draft", "rejected"];
+
+// Learners and guests see published lessons only; the owner and admins see every lesson
+export const canSeeLesson = (
+  lesson: { status: LessonStatus },
+  course: CourseRow,
+  user: PublicUser | undefined,
+) => {
+  if (lesson.status === "published") return true;
+  if (!user) return false;
+  return user.role === "admin" || isCourseOwner(course, user);
+};
 
 export const isCourseOwner = (course: CourseRow, user: PublicUser) => {
   return course.instructorId === user.userId;
@@ -74,7 +95,7 @@ export const findVisibleLesson = async (lessonId: number, user: PublicUser) => {
   }
 
   const course = await Courses.first({ courseId: lesson.courseId });
-  if (!course || !canSeeCourse(course, user)) {
+  if (!course || !canSeeCourse(course, user) || !canSeeLesson(lesson, course, user)) {
     throw httpError(404, "Lesson not found");
   }
 
@@ -87,11 +108,20 @@ export const assertCourseOwner = (course: CourseRow, user: PublicUser) => {
   }
 };
 
-// Locked content: an approved course must be withdrawn to draft before it can change
-export const assertEditable = (course: CourseRow) => {
-  if (!EDITABLE_STATUSES.includes(course.status)) {
-    throw httpError(409, "Only draft or rejected courses can be edited");
+// Locked content: an approved course must be withdrawn to draft before it can change. The one
+// exception is a lesson added to the approved course that is still a draft (or was rejected):
+// pass that lesson, and its content can change until it is submitted for review.
+export const assertEditable = (course: CourseRow, lesson?: { status: LessonStatus }) => {
+  if (EDITABLE_STATUSES.includes(course.status)) return;
+  if (course.status === "approved" && lesson && LESSON_DRAFT_STATUSES.includes(lesson.status)) {
+    return;
   }
+  throw httpError(
+    409,
+    course.status === "approved" && lesson
+      ? "This lesson is live or waiting for review, so it is locked. Add a new lesson, or withdraw the course to draft"
+      : "Only draft or rejected courses can be edited",
+  );
 };
 
 export const isEnrolled = async (userId: number, courseId: number) => {
