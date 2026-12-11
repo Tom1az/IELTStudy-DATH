@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Archive, ArrowDown, ArrowUp, Eye, Pencil, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Eye, Pencil, Plus, Send, Trash2, Undo2, ChevronLeft } from "lucide-react";
 import { ApiError, instructorApi } from "@/lib/api";
 import { isEditable } from "@/lib/api/instructor";
 import type { BackendCourse, BackendCourseLevel, BackendLesson } from "@/lib/api/backend-types";
@@ -163,7 +163,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href="/instructor/courses" className="text-sm font-semibold text-ink-muted hover:text-ink">← Courses</Link>
+      <Link href="/instructor/courses" className="inline-flex items-center gap-1 text-sm font-semibold text-ink-muted hover:text-ink"><ChevronLeft className="h-4 w-4" aria-hidden /> Courses</Link>
       <div className="mt-3 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <div className="flex items-center gap-2"><CourseStatusPill status={toCourse(course).status} /><span className="text-sm capitalize text-ink-muted">{course.targetLevel}</span></div>

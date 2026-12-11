@@ -100,12 +100,16 @@ export default function LessonPage() {
   const { data: view, error, loading, reload } = useAsync(() => lessonApi.get(courseId, lessonId), [courseId, lessonId, user?.id]);
   const [completing, setCompleting] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  // Staff open a lesson to preview it: take them back to where they edit or review it
+  const exit = user?.role === "instructor" ? { href: `/instructor/lessons/${lessonId}`, label: "Back to the lesson editor" }
+    : user?.role === "admin" ? { href: `/admin/courses/${courseId}`, label: "Back to the course review" }
+    : { href: `/courses/${courseId}`, label: "Back to course" };
 
   if (loading && !view) return <PageLoader label="Loading lesson…" />;
   if (error || !view) {
     return (
       <div className="min-h-screen bg-ivory">
-        <div className="border-b border-line bg-white px-4 py-4"><Link href={`/courses/${courseId}`} className="flex items-center gap-2 text-sm font-semibold text-ink"><ChevronLeft className="h-4 w-4" /> Back to course</Link></div>
+        <div className="border-b border-line bg-white px-4 py-4"><Link href={exit.href} className="flex items-center gap-2 text-sm font-semibold text-ink"><ChevronLeft className="h-4 w-4" /> {exit.label}</Link></div>
         <ErrorState error={error} onRetry={reload} />
       </div>
     );
@@ -131,8 +135,8 @@ export default function LessonPage() {
   return (
     <div className="flex min-h-screen flex-col bg-ivory">
       <header className="sticky top-0 z-30 flex h-[60px] items-center gap-3 border-b border-line bg-white px-4 text-ink md:px-6">
-        <Link href={`/courses/${course.id}`} className="flex min-w-0 items-center gap-2 text-[15px] font-bold hover:underline">
-          <ChevronLeft className="h-4 w-4 shrink-0" /> <span className="truncate">{course.title}</span>
+        <Link href={exit.href} title={exit.label} className="flex min-w-0 items-center gap-2 text-[15px] font-bold hover:underline">
+          <ChevronLeft className="h-4 w-4 shrink-0" /> <span className="truncate">{user && user.role !== "learner" ? exit.label : course.title}</span>
         </Link>
         <button className="ml-2 rounded-md p-1.5 hover:bg-brand-tint lg:hidden" onClick={() => setDrawer(true)} aria-label="Show course content"><ListTree className="h-4 w-4" /></button>
         {enrollment && (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Trash2, ChevronLeft } from "lucide-react";
 import { ApiError, instructorApi } from "@/lib/api";
 import { isEditable, type QuestionInput } from "@/lib/api/instructor";
 import type { BackendLesson, BackendLessonDetail, BackendPassage, BackendQuestion, BackendQuiz } from "@/lib/api/backend-types";
@@ -119,7 +119,7 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href={`/instructor/courses/${course.courseId}`} className="text-sm font-semibold text-ink-muted hover:text-ink">← {course.title}</Link>
+      <Link href={`/instructor/courses/${course.courseId}`} className="inline-flex items-center gap-1 text-sm font-semibold text-ink-muted hover:text-ink"><ChevronLeft className="h-4 w-4" aria-hidden /> {course.title}</Link>
       <div className="mt-3 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <StatusPill tone={lesson.kind === "core" ? "blue" : "violet"}>{lesson.kind}</StatusPill>
