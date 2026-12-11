@@ -2563,11 +2563,16 @@ components:
         content:
           type: [string, "null"]
           description: Reading text, or the transcript of audio or video.
-        mediaPath: { type: [string, "null"], description: Storage object path. }
+        mediaPath:
+          type: [string, "null"]
+          description: Storage object path. Paths starting with `seed/` are the seed courses' media, which ship with the frontend.
         mediaUrl:
           type: [string, "null"]
-          format: uri
-          description: Signed URL to play the media, valid for 1 hour. Generated on every read. Null for reading text, or when the file can't be signed (for example it was never uploaded).
+          format: uri-reference
+          description: >-
+            Signed URL to play the media, valid for 1 hour. Generated on every read. Null for reading text,
+            or when the file can't be signed (for example it was never uploaded). For a `seed/` path it is the
+            relative URL `/media/<mediaPath>`, served by the frontend.
         orderIndex: { type: integer }
       example:
         passageId: 1

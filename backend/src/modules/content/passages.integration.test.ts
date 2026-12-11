@@ -175,6 +175,17 @@ describe("PATCH and DELETE /api/v1/passages/:passageId", () => {
     expect(neverUploaded.body.passage.mediaUrl).toBeNull();
   });
 
+  it("serves seed media from the frontend instead of signing it", async () => {
+    const { instructor, lesson } = await setUpLesson();
+
+    const res = await request(app)
+      .post("/api/v1/passages")
+      .set("Authorization", authHeader(instructor.userId))
+      .send({ lessonId: lesson.lessonId, type: "video", mediaPath: "seed/lessons/tfng.mp4" });
+    expect(res.status).toBe(201);
+    expect(res.body.passage.mediaUrl).toBe("/media/seed/lessons/tfng.mp4");
+  });
+
   it("returns 403 to another instructor and lets an admin read it", async () => {
     const { instructor, lesson } = await setUpLesson();
     const { user: other } = await createTestUser({ role: "instructor" });

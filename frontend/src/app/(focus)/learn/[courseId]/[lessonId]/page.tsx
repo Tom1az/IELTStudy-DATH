@@ -10,7 +10,9 @@ import type { SkillCategory } from "@/lib/types";
 import { useAsync } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth-context";
 import { SKILL_META, cx } from "@/lib/format";
-import { ErrorState, LinkedText, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
+import { ErrorState, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
+import { AudioPlayer } from "@/components/media/AudioPlayer";
+import { TextWithDriveEmbeds, driveFiles } from "@/components/media/DriveEmbeds";
 import { SkillIcon } from "@/components/learning/SkillIcon";
 import { LessonDiscussion } from "@/components/community/LessonDiscussion";
 import { ReportButton } from "@/components/community/ReportButton";
@@ -72,17 +74,17 @@ function Sidebar({ view, onNavigate }: { view: LessonView; onNavigate?: () => vo
 }
 
 /** The lesson's reading texts, recordings and videos. For audio and video, `content` is the transcript. */
-function Passages({ passages }: { passages: LessonPassage[] }) {
+function Passages({ passages, shownFiles }: { passages: LessonPassage[]; shownFiles: string[] }) {
   return (
     <div className="mt-6 space-y-4">
       {passages.map((p) => (
         <section key={p.id} className="rounded-2xl border border-line bg-white p-5">
           {p.title && <h3 className="text-lg font-extrabold">{p.title}</h3>}
-          {p.type === "listening_audio" && (p.mediaUrl ? <audio controls src={p.mediaUrl} className="mt-3 w-full" /> : <p className="mt-2 text-sm text-ink-muted">The recording isn&apos;t available.</p>)}
-          {p.type === "video" && (p.mediaUrl ? <video controls src={p.mediaUrl} className="mt-3 w-full rounded-lg bg-black" playsInline /> : <p className="mt-2 text-sm text-ink-muted">The video isn&apos;t available.</p>)}
+          {p.type === "listening_audio" && (p.mediaUrl ? <div className="mt-3"><AudioPlayer src={p.mediaUrl} title={p.title} tone="light" /></div> : <p className="mt-2 text-sm text-ink-muted">The recording isn&apos;t available.</p>)}
+          {p.type === "video" && (p.mediaUrl ? <video controls preload="metadata" playsInline src={p.mediaUrl} className="mt-3 aspect-video w-full rounded-lg bg-ink" /> : <p className="mt-2 text-sm text-ink-muted">The video isn&apos;t available.</p>)}
           {p.content && (
             p.type === "reading_text"
-              ? <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink"><LinkedText text={p.content} /></p>
+              ? <div className="mt-3"><TextWithDriveEmbeds text={p.content} skip={shownFiles} className="text-[15px] leading-relaxed text-ink" /></div>
               : <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold text-brand">Show transcript</summary><p className="mt-2 whitespace-pre-line leading-relaxed text-ink">{p.content}</p></details>
           )}
         </section>
@@ -172,8 +174,8 @@ export default function LessonPage() {
               </div>
             ) : (
               <>
-                {lesson.content && <p className="mt-6 whitespace-pre-line text-[15px] leading-relaxed text-ink"><LinkedText text={lesson.content} /></p>}
-                {view.passages.length > 0 && <Passages passages={view.passages} />}
+                {lesson.content && <div className="mt-6"><TextWithDriveEmbeds text={lesson.content} className="text-[15px] leading-relaxed text-ink" /></div>}
+                {view.passages.length > 0 && <Passages passages={view.passages} shownFiles={driveFiles(lesson.content ?? "").map((f) => f.id)} />}
               </>
             )}
 

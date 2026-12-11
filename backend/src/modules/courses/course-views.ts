@@ -63,19 +63,26 @@ const toPassage = (row: PassageRow, mediaUrl: string | null) => ({
   orderIndex: row.orderIndex,
 });
 
-// The contract's Passage objects. Each `mediaUrl` is signed fresh on every read (valid 1 hour),
-// all in one Storage request. It is null for reading text, or when the file can't be signed.
+// Media of the seed courses ships with the frontend (frontend/public/media/seed/), so these
+// paths are served from there instead of Storage. The URL is relative to the frontend's origin.
+const BUNDLED_MEDIA_PREFIX = "seed/";
+export const bundledMediaUrl = (mediaPath: string) =>
+  mediaPath.startsWith(BUNDLED_MEDIA_PREFIX) ? `/media/${mediaPath}` : null;
+
+// The contract's Passage objects. Each Storage `mediaUrl` is signed fresh on every read (valid
+// 1 hour), all in one Storage request. It is null for reading text, or when the file can't be signed.
 export const buildPassages = async (rows: PassageRow[]) => {
   const paths: string[] = [];
   for (const row of rows) {
-    if (row.mediaPath) paths.push(row.mediaPath);
+    if (row.mediaPath && !bundledMediaUrl(row.mediaPath)) paths.push(row.mediaPath);
   }
   const urls = await signMediaUrls(paths);
 
   const result = [];
   for (const row of rows) {
-    const mediaUrl = row.mediaPath ? urls.get(row.mediaPath) : undefined;
-    result.push(toPassage(row, mediaUrl ?? null));
+    let mediaUrl: string | null = null;
+    if (row.mediaPath) mediaUrl = bundledMediaUrl(row.mediaPath) ?? urls.get(row.mediaPath) ?? null;
+    result.push(toPassage(row, mediaUrl));
   }
   return result;
 };

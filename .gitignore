@@ -24,3 +24,4 @@ proposal_VI.pdf
 
 # Downloaded data sets (EdNet is about 780,000 files); see backend/ml/README.md
 backend/ml/data/
+__pycache__/

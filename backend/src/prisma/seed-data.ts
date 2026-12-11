@@ -28,18 +28,24 @@ export type SeedQuestion = {
 };
 
 export type SeedPassage = {
-  type: "reading_text" | "listening_audio";
+  type: "reading_text" | "listening_audio" | "video";
   title: string;
-  // Reading text, or the transcript of a listening passage
+  // Reading text, or the transcript of a recording or video
   content: string;
-  // Placeholder Storage path until real audio is uploaded (Phase 2)
+  // Recordings and videos: "seed/..." paths are files in frontend/public/media/ (see seed-media.ts)
   mediaPath?: string;
 };
 
 // Questions that share a passage; standalone questions have no passage
 export type QuestionGroup = { passage?: SeedPassage; questions: SeedQuestion[] };
 
-export type SeedLesson = { title: string; content: string; skills: SkillWeights };
+// `media` holds the lesson's own recordings and videos (the seed courses take theirs from seed-media.ts)
+export type SeedLesson = {
+  title: string;
+  content: string;
+  skills: SkillWeights;
+  media?: SeedPassage[];
+};
 
 export type SeedCourse = {
   title: string;

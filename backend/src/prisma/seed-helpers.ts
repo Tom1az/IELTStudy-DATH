@@ -2,7 +2,7 @@
 // questions and skill tags. Each takes the ORM of the running transaction.
 import { db } from "./db.ts";
 import { varchar } from "../shared/db-types.ts";
-import type { QuestionGroup, SeedLesson } from "./seed-data.ts";
+import type { QuestionGroup, SeedLesson, SeedPassage } from "./seed-data.ts";
 
 // The model collections we write to. Inside a transaction we use tx.orm.public, which has the same type.
 export type Orm = typeof db.orm.public;
@@ -77,7 +77,8 @@ export const createQuizQuestions = async (
   }
 };
 
-// Creates one lesson with its skill tags and returns its id
+// Creates one lesson with its skill tags and media, and returns its id.
+// `createdById` owns the media passages; it is needed only when the lesson has media.
 export const createLesson = async (
   orm: Orm,
   skillIdOf: SkillIdOf,
@@ -85,6 +86,7 @@ export const createLesson = async (
   lesson: SeedLesson,
   kind: "core" | "remedial",
   orderIndex: number,
+  createdById?: number,
 ) => {
   const row = await orm.Lessons.create({
     courseId,
@@ -101,5 +103,30 @@ export const createLesson = async (
       weight: lesson.skills[code],
     });
   }
+
+  for (const [index, media] of (lesson.media ?? []).entries()) {
+    if (createdById === undefined) {
+      throw new Error(`Lesson "${lesson.title}" has media but no owner for it`);
+    }
+    await createLessonPassage(orm, row.lessonId, createdById, media, index);
+  }
   return row.lessonId;
 };
+
+// Adds a reading text, recording or video to a lesson page
+export const createLessonPassage = (
+  orm: Orm,
+  lessonId: number,
+  createdById: number,
+  passage: SeedPassage,
+  orderIndex: number,
+) =>
+  orm.PassagesMedia.create({
+    lessonId,
+    createdById,
+    type: passage.type,
+    title: varchar<255>(passage.title),
+    content: passage.content,
+    mediaPath: passage.mediaPath ? varchar<1024>(passage.mediaPath) : null,
+    orderIndex,
+  });

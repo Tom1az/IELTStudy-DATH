@@ -176,9 +176,11 @@ applies to an empty database, and starts the Docker image (`.github/workflows/ci
 | Render · Vercel | Hosting the API (Docker) and the website |
 | Brevo | Password-reset email |
 | pyBKT · EdNet-KT1 (Riiid) | Fitting the BKT parameters; EdNet calibrates the simulated learners and is not included in this repository |
+| Piper neural voices · Whisper | Speaking the seed courses' recordings and videos, and checking them (licences in [`backend/media-gen/README.md`](backend/media-gen/README.md)) |
 | Express, Prisma, Joi, Next.js, Tailwind CSS, Vitest, Playwright | See each `package.json` |
 
 The four "IELTS Mock Test" courses in the seed are real IELTS practice-test material entered by
 the team (Reading and Listening are marked automatically; Writing and Speaking are prompts). The
-other seed content (placement quiz, the three courses) was written for this project with AI help.
+other seed content (placement quiz, the three courses) was written for this project with AI help;
+its recordings and videos are synthetic speech generated from those scripts.
 Estimated bands are practice indicators, not official IELTS scores.
