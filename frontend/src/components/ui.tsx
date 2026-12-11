@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, CloudOff, Info, X } from "lucide-react";
 import type { SkillCategory } from "@/lib/types";
@@ -181,33 +182,52 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement> & { 
 
 export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Parents pass a new onClose on every render; keep the latest one without re-running the effect,
+  // or each re-render would move the focus back to the first field
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    setTimeout(() => ref.current?.querySelector<HTMLElement>("input, textarea, select, button:not([data-close])")?.focus(), 30);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-      prev?.focus?.();
+    // With a dialog opened from another one, Escape closes only the one on top
+    const onKey = (e: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (e.key === "Escape" && dialogs[dialogs.length - 1] === ref.current) closeRef.current();
     };
-  }, [open, onClose]);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex animate-fade items-end justify-center bg-ink/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className={cx("max-h-[92vh] w-full animate-sheet overflow-y-auto rounded-t-2xl bg-white shadow-pop sm:rounded-2xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white px-5 py-4">
+    document.addEventListener("keydown", onKey);
+    // Lock the page behind, and keep its width so it doesn't shift when the scroll bar goes
+    const body = document.body;
+    const gap = window.innerWidth - document.documentElement.clientWidth;
+    const before = { overflow: body.style.overflow, paddingRight: body.style.paddingRight };
+    body.style.overflow = "hidden";
+    if (gap > 0) body.style.paddingRight = `${gap}px`;
+    const t = setTimeout(() => ref.current?.querySelector<HTMLElement>("input, textarea, select, button:not([data-close])")?.focus({ preventScroll: true }), 30);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("keydown", onKey);
+      body.style.overflow = before.overflow;
+      body.style.paddingRight = before.paddingRight;
+      prev?.focus?.({ preventScroll: true });
+    };
+  }, [open]);
+  if (!open || typeof document === "undefined") return null;
+  // Rendered into <body>: a fixed overlay inside an animated or transformed parent would be placed
+  // against that parent instead of the window, and move with the page
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex animate-fade items-end justify-center overscroll-contain bg-ink/40 p-0 backdrop-blur-[2px] sm:items-start sm:p-4 sm:pt-[6vh]" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
+      {/* Anchored near the top on wider screens, so a form that grows extends downwards instead of jumping */}
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className={cx("flex max-h-[92vh] w-full animate-sheet flex-col overflow-hidden rounded-t-2xl bg-white shadow-pop sm:max-h-[88vh] sm:rounded-2xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+        <div className="flex shrink-0 items-center justify-between border-b border-line bg-white px-5 py-4">
           <h2 className="text-lg font-extrabold">{title}</h2>
-          <button data-close className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-line/50 hover:text-ink" onClick={onClose} aria-label="Close">
+          <button data-close className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-line/50 hover:text-ink" onClick={() => closeRef.current()} aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="px-5 py-5">{children}</div>
-        {footer && <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-line bg-white px-5 py-3">{footer}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
+        {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-white px-5 py-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
