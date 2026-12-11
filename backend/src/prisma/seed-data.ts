@@ -216,20 +216,21 @@ export const diagnostic: {
           type: "gap_fill",
           text: "Caller's surname: ______",
           answer: ["Hartley"],
+          explanation: "The caller spells it: H-A-R-T-L-E-Y.",
           skills: { L_FORM_COMPLETION: 1 },
         },
         {
           type: "gap_fill",
           text: "Monthly membership fee if paying monthly: £______",
-          answer: ["35"],
+          answer: ["35", "thirty-five"],
           explanation: "30 pounds is only for people who pay for the whole year.",
           skills: { L_SPECIFIC_DETAIL: 0.6, L_DISTRACTORS: 0.4 },
         },
         {
           type: "multiple_choice",
           text: "When do classes start?",
-          options: mc("12 March", "14 March", "4 March"),
-          answer: "B",
+          options: mc("12 March", "4 March", "14 March"),
+          answer: "C",
           explanation: "The receptionist corrects herself: the 12th is a holiday.",
           skills: { L_DISTRACTORS: 1 },
         },
@@ -237,22 +238,26 @@ export const diagnostic: {
           type: "multiple_choice",
           text: "Where is the car park?",
           options: mc(
-            "In front of the main building",
             "Behind the main building, next to the tennis courts",
+            "In front of the main building",
             "Opposite the café",
           ),
-          answer: "B",
+          answer: "A",
+          explanation:
+            "The car park is 'behind the main building, next to the tennis courts'. It is the entrance that is opposite the café.",
           skills: { L_MAP_LABELLING: 1 },
         },
         {
           type: "multiple_choice",
           text: "What is the main purpose of the call?",
           options: mc(
+            "To book a tennis court",
             "To complain about the pool",
             "To join a swimming club",
-            "To book a tennis court",
           ),
-          answer: "B",
+          answer: "C",
+          explanation:
+            "The caller says: 'I'd like to join the swimming club.' Tennis and the pool are only mentioned as places.",
           skills: { L_GIST: 1 },
         },
       ],
@@ -273,11 +278,13 @@ export const diagnostic: {
           type: "multiple_choice",
           text: "What is the lecturer's overall view?",
           options: mc(
-            "Cities harm bees more than farms do",
             "On balance, urban colonies are healthier",
+            "Cities harm bees more than farms do",
             "The countryside is always better for bees",
           ),
-          answer: "B",
+          answer: "A",
+          explanation:
+            "The lecturer admits that pollution is a problem but concludes that, 'on balance', urban colonies are healthier.",
           difficulty: 4,
           skills: { L_GIST: 0.5, L_SPECIFIC_DETAIL: 0.5 },
         },
@@ -285,6 +292,7 @@ export const diagnostic: {
           type: "gap_fill",
           text: "On intensively farmed land, bees may only have flowers for a few ______ each year.",
           answer: ["weeks"],
+          explanation: "Single-crop farmland gives bees flowers 'for only a few weeks a year'.",
           skills: { L_SPECIFIC_DETAIL: 1 },
         },
       ],
@@ -317,12 +325,15 @@ export const diagnostic: {
             ],
           },
           answer: { B: "ii", C: "iii", D: "i" },
+          explanation:
+            "B lists the advantages (the case in favour), C the loss of informal learning (training) and D the hybrid model (a compromise). No paragraph is about government regulations.",
           skills: { R_SKIM_HEADINGS: 1 },
         },
         {
           type: "gap_fill",
           text: "By mid-2021, about one in ______ UK employees worked mainly from home.",
           answer: ["four", "4"],
+          explanation: "Paragraph A: 'by mid-2021 the figure had risen to roughly one in four'.",
           skills: { R_SCAN_DETAIL: 1 },
         },
         {
@@ -336,6 +347,8 @@ export const diagnostic: {
           type: "true_false_not_given",
           text: "The 2022 survey was carried out by a government agency.",
           answer: "not_given",
+          explanation:
+            "The text describes the survey (3,000 workers) but never says who carried it out.",
           skills: { R_TFNG: 1 },
         },
         {
@@ -354,6 +367,8 @@ export const diagnostic: {
             "Most firms have rejected it",
           ),
           answer: "B",
+          explanation:
+            "'Whether this compromise will last remains to be seen' means that nobody knows yet.",
           skills: { R_INFERENCE: 1 },
         },
         {
@@ -361,6 +376,8 @@ export const diagnostic: {
           text: "In paragraph C, 'replicate' is closest in meaning to:",
           options: mc("reproduce", "record", "reject"),
           answer: "A",
+          explanation:
+            "To replicate something is to copy or reproduce it: video calls rarely reproduce informal learning.",
           skills: { R_VOCAB_CONTEXT: 1 },
         },
         {
@@ -372,6 +389,8 @@ export const diagnostic: {
             "They work longer hours at home",
           ),
           answer: "B",
+          explanation:
+            "Junior staff 'pick up skills by overhearing experienced colleagues', which is hard to do on video calls.",
           skills: { R_INFERENCE: 0.5, R_SCAN_DETAIL: 0.5 },
         },
       ],
@@ -380,7 +399,7 @@ export const diagnostic: {
       questions: [
         {
           type: "error_identification",
-          text: "Which part of the sentence contains an error?",
+          text: 'Find the error in this sentence: "Neither of the reports were finished on time."',
           options: mc("Neither of the reports", "were", "finished", "on time."),
           answer: "B",
           explanation: "'Neither' takes a singular verb: 'was'.",
@@ -389,15 +408,19 @@ export const diagnostic: {
         {
           type: "multiple_choice",
           text: "If she ______ harder last year, she would have passed the exam.",
-          options: mc("studied", "had studied", "has studied"),
-          answer: "B",
+          options: mc("studied", "has studied", "had studied"),
+          answer: "C",
+          explanation:
+            "Third conditional for an unreal past: if + past perfect ('had studied'), then 'would have' + past participle.",
           skills: { W_CONDITIONALS: 1 },
         },
         {
           type: "multiple_choice",
           text: "Not only ______ the deadline, but he also went over budget.",
-          options: mc("he missed", "did he miss", "he did miss"),
-          answer: "B",
+          options: mc("did he miss", "he missed", "he did miss"),
+          answer: "A",
+          explanation:
+            "'Not only' at the start of a clause needs inversion: auxiliary before the subject ('did he miss').",
           difficulty: 4,
           skills: { W_INVERSION: 1 },
         },
@@ -406,6 +429,7 @@ export const diagnostic: {
           text: "Rarely ______ such a clear explanation.",
           options: mc("I have heard", "have I heard", "I heard"),
           answer: "B",
+          explanation: "'Rarely' at the start of a sentence needs inversion: 'have I heard'.",
           difficulty: 4,
           skills: { W_INVERSION: 0.7, W_TENSES: 0.3 },
         },
@@ -414,27 +438,34 @@ export const diagnostic: {
           text: "Public transport is cheap. ______, it is often overcrowded.",
           options: mc("Therefore", "However", "For example"),
           answer: "B",
+          explanation:
+            "The second sentence contrasts with the first, so it needs a contrast linker: 'However'.",
           difficulty: 2,
           skills: { W_COHESION: 1 },
         },
         {
           type: "multiple_choice",
           text: "The government should ______ measures to reduce air pollution.",
-          options: mc("make", "take", "do"),
-          answer: "B",
+          options: mc("take", "make", "do"),
+          answer: "A",
+          explanation: "The natural collocation is 'take measures'.",
           skills: { W_COLLOCATIONS: 1 },
         },
         {
           type: "gap_fill",
           text: "The number of international students ______ (rise) steadily since 2010.",
-          answer: ["has risen"],
+          answer: ["has risen", "has been rising"],
+          explanation:
+            "'Since 2010' needs the present perfect, and 'the number of' takes a singular verb: 'has risen' (or 'has been rising').",
           skills: { W_TENSES: 1 },
         },
         {
           type: "multiple_choice",
           text: "Had I known about the traffic, I ______ earlier.",
-          options: mc("would leave", "would have left", "will leave"),
-          answer: "B",
+          options: mc("would leave", "will leave", "would have left"),
+          answer: "C",
+          explanation:
+            "'Had I known' is an inverted third conditional, so the result is 'would have' + past participle.",
           difficulty: 5,
           skills: { W_CONDITIONALS: 0.5, W_INVERSION: 0.5 },
         },
@@ -447,6 +478,8 @@ export const diagnostic: {
           text: "Which syllable is stressed in 'photography'?",
           options: mc("PHO-to-gra-phy", "pho-TO-gra-phy", "pho-to-GRA-phy"),
           answer: "B",
+          explanation:
+            "Words ending in -graphy stress the syllable before the ending: pho-TO-gra-phy.",
           skills: { S_WORD_STRESS: 1 },
         },
         {
@@ -460,8 +493,9 @@ export const diagnostic: {
         {
           type: "multiple_choice",
           text: "How is the -ed ending pronounced in 'wanted'?",
-          options: mc("/t/", "/d/", "/ɪd/"),
-          answer: "C",
+          options: mc("/ɪd/", "/t/", "/d/"),
+          answer: "A",
+          explanation: "The -ed ending is pronounced /ɪd/ after /t/ or /d/: want-ed.",
           difficulty: 2,
           skills: { S_SOUNDS: 1 },
         },
@@ -470,14 +504,17 @@ export const diagnostic: {
           text: "Which word has a different vowel sound?",
           options: mc("ship", "sheep", "chip"),
           answer: "B",
+          explanation: "'Sheep' has the long /iː/; 'ship' and 'chip' have the short /ɪ/.",
           difficulty: 2,
           skills: { S_SOUNDS: 1 },
         },
         {
           type: "multiple_choice",
           text: "In 'I said Tuesday, not Thursday', which word carries the main stress?",
-          options: mc("said", "Tuesday", "not"),
-          answer: "B",
+          options: mc("Tuesday", "said", "not"),
+          answer: "A",
+          explanation:
+            "The speaker corrects Thursday to Tuesday, and the word that carries the contrast takes the main stress.",
           skills: { S_INTONATION: 1 },
         },
         {
@@ -485,17 +522,21 @@ export const diagnostic: {
           text: "Examiner: 'Do you like cooking?' Which answer sounds most natural and fluent?",
           options: mc(
             "Yes.",
-            "Well, to be honest, I'm not a great cook, but I enjoy making simple dishes.",
             "Cooking is an activity that people do.",
+            "Well, to be honest, I'm not a great cook, but I enjoy making simple dishes.",
           ),
-          answer: "B",
+          answer: "C",
+          explanation:
+            "It answers the question, buys thinking time with 'Well, to be honest' and adds a detail. 'Yes.' is too short, and 'Cooking is an activity that people do.' avoids the question.",
           skills: { S_DISCOURSE_MARKERS: 0.6, S_LEXICAL_RANGE: 0.4 },
         },
         {
           type: "multiple_choice",
           text: "Which phrase best replaces 'very tired' in a Band 7+ answer?",
-          options: mc("worn out", "tired very", "much tired"),
-          answer: "A",
+          options: mc("very exhausted", "absolutely exhausted", "a lot tired"),
+          answer: "B",
+          explanation:
+            "'Exhausted' is an extreme adjective, so it goes with 'absolutely', not 'very'. 'A lot tired' is not English.",
           skills: { S_LEXICAL_RANGE: 1 },
         },
       ],
@@ -572,6 +613,7 @@ export const courses: SeedCourse[] = [
               type: "gap_fill",
               text: "Name: ______",
               answer: ["Okafor"],
+              explanation: "She spells it: O-K-A-F-O-R.",
               skills: { L_FORM_COMPLETION: 1 },
             },
             {
@@ -584,14 +626,16 @@ export const courses: SeedCourse[] = [
             {
               type: "multiple_choice",
               text: "What time is the booking?",
-              options: mc("7:00", "7:30", "6:30"),
-              answer: "B",
+              options: mc("7:30", "7:00", "6:30"),
+              answer: "A",
+              explanation: "'Half past seven' is 7:30.",
               skills: { L_SPECIFIC_DETAIL: 1 },
             },
             {
               type: "gap_fill",
               text: "Contact number: ______",
-              answer: ["0161 498 0723", "01614980723"],
+              answer: ["0161 498 0723", "01614980723", "0161 4980723"],
+              explanation: "Write the number exactly as you hear it: 0161 498 0723.",
               skills: { L_FORM_COMPLETION: 1 },
             },
           ],
@@ -666,12 +710,15 @@ export const courses: SeedCourse[] = [
               type: "true_false_not_given",
               text: "Coffee was first grown in Egypt.",
               answer: "false",
+              explanation: "Coffee was first cultivated in Yemen; it only spread to Egypt later.",
               skills: { R_TFNG: 1 },
             },
             {
               type: "true_false_not_given",
               text: "London's coffee houses were especially popular with students.",
               answer: "not_given",
+              explanation:
+                "The text says customers listened to debate, but it never mentions students.",
               skills: { R_TFNG: 1 },
             },
             {
@@ -686,10 +733,11 @@ export const courses: SeedCourse[] = [
               text: "Why were coffee houses called 'penny universities'?",
               options: mc(
                 "They trained teachers",
-                "A cheap cup gave access to debate",
                 "Universities owned them",
+                "A cheap cup gave access to debate",
               ),
-              answer: "B",
+              answer: "C",
+              explanation: "'For the price of a cup, customers could listen to lively debate.'",
               skills: { R_INFERENCE: 0.5, R_SCAN_DETAIL: 0.5 },
             },
           ],
@@ -762,30 +810,36 @@ export const courses: SeedCourse[] = [
             {
               type: "multiple_choice",
               text: "Seldom ______ so much rain in a single week.",
-              options: mc("we have seen", "have we seen", "we saw"),
-              answer: "B",
+              options: mc("have we seen", "we have seen", "we saw"),
+              answer: "A",
+              explanation: "'Seldom' at the start of a sentence needs inversion: 'have we seen'.",
               skills: { W_INVERSION: 1 },
             },
             {
               type: "multiple_choice",
               text: "No sooner ______ than the phone rang.",
-              options: mc("I had sat down", "had I sat down", "I sat down"),
-              answer: "B",
+              options: mc("I had sat down", "I sat down", "had I sat down"),
+              answer: "C",
+              explanation:
+                "'No sooner' takes the past perfect with inversion: 'No sooner had I sat down than…'.",
               skills: { W_INVERSION: 1 },
             },
             {
               type: "multiple_choice",
               text: "Should you ______ any questions, please contact the office.",
-              options: mc("have", "having", "had"),
-              answer: "A",
+              options: mc("having", "have", "had"),
+              answer: "B",
+              explanation:
+                "'Should you have…' is an inverted conditional ('If you have…'), so the verb stays in the base form.",
               skills: { W_INVERSION: 0.5, W_CONDITIONALS: 0.5 },
             },
             {
               type: "error_identification",
-              text: "Which part of the sentence contains an error?",
-              options: mc("Under no circumstances", "you should", "share", "your password."),
-              answer: "B",
-              explanation: "After 'Under no circumstances', invert: 'should you'.",
+              text: 'Find the error in this sentence: "Hardly had we arrived at the station than the train left."',
+              options: mc("Hardly had we arrived", "at the station", "than", "the train left."),
+              answer: "C",
+              explanation:
+                "'Hardly had…' is followed by 'when'; 'than' goes with 'No sooner had…'.",
               skills: { W_INVERSION: 1 },
             },
           ],
