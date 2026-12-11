@@ -159,7 +159,7 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Cleaned on the way: the archived duplicate course and 58 duplicate questions dropped; blanks written as `______` so the quiz player puts the input in place; "Choose TWO" questions marked Y/N per option so the order of the two answers no longer matters; OCR slips fixed ("Al" → "AI"); one wrong explanation and a cut-off option corrected
 - [x] Recording and picture links (Google Drive) are clickable on lesson pages and in the quiz passage pane
 - [ ] Writing and Speaking are prompts only: the platform has no essay or speaking question type
-- [ ] Confirm the source of the test material and credit it in the report
+- [ ] Confirm the source of the test material and credit it in the report (the Drive recordings are named "C 18 section2-part1…4", which points to Cambridge IELTS 18)
 
 ## Public catalog (2026-12-11)
 
@@ -175,7 +175,7 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Quiz player plays the real file with an exact time bar, seeking and pause/resume; the browser-speech fallback resumes from the last word
 - [x] Mock-test Drive recordings, maps and charts play inside the page (Drive preview)
 - [x] `npm run seed:sync-content` updates older databases without losing history
-- [ ] Ask the owner of the mock-test Drive files to share each one as "Anyone with the link", or the embedded players stay blank
+- [x] The six mock-test Drive files open without a Google account (checked 2026-12-11); if one is ever made private again, its embedded player shows a sign-in page
 
 ## Verification
 
