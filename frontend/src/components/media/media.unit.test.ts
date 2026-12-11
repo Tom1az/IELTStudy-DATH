@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatClock } from "./AudioPlayer";
-import { driveFiles } from "./DriveEmbeds";
+import { mediaIn } from "./TextWithMedia";
 
 describe("formatClock", () => {
   it("shows minutes and two-digit seconds", () => {
@@ -10,19 +10,21 @@ describe("formatClock", () => {
   });
 });
 
-describe("driveFiles", () => {
-  it("finds each Drive file once and tells recordings from pictures by their label", () => {
+describe("mediaIn", () => {
+  it("finds site files and Drive links once each, with the words before them as the label", () => {
     const text =
+      "Recording: /media/seed/mock-tests/listening-part-1.mp3\n" +
+      "Map for questions 5–10: /media/seed/mock-tests/map.png\n" +
       "Audio (opens in Google Drive): https://drive.google.com/file/d/abc_1-X/view?usp=sharing\n" +
-      "Map for questions 5–10: https://drive.google.com/file/d/map22/view\n" +
-      "Again: https://drive.google.com/file/d/abc_1-X/view";
-    expect(driveFiles(text)).toEqual([
-      { id: "abc_1-X", audio: true },
-      { id: "map22", audio: false },
+      "Again: /media/seed/mock-tests/listening-part-1.mp3";
+    expect(mediaIn(text)).toEqual([
+      { key: "/media/seed/mock-tests/listening-part-1.mp3", kind: "audio", src: "/media/seed/mock-tests/listening-part-1.mp3", label: "Recording" },
+      { key: "/media/seed/mock-tests/map.png", kind: "image", src: "/media/seed/mock-tests/map.png", label: "Map for questions 5–10" },
+      { key: "abc_1-X", kind: "drive-audio", src: "https://drive.google.com/file/d/abc_1-X/preview", label: "Audio (opens in Google Drive)" },
     ]);
   });
 
-  it("ignores other links", () => {
-    expect(driveFiles("See https://example.com/file/d/x")).toEqual([]);
+  it("ignores other links and paths inside a sentence's words", () => {
+    expect(mediaIn("See https://example.com/file/d/x and /mediafile.mp3")).toEqual([]);
   });
 });

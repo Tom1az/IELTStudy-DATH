@@ -2,8 +2,10 @@
 // touching accounts or learning history:
 //   1. rewrites the seeded quiz questions (text, options, answer key, explanation) in place, and
 //      re-letters saved answers so each still points at the option the learner chose;
-//   2. adds the lesson recordings and videos from seed-media.ts that the database doesn't have.
-// `npm run seed` already does both on a fresh database. Running this twice changes nothing.
+//   2. adds the lesson recordings and videos from seed-media.ts that the database doesn't have;
+//   3. updates the mock tests' descriptions, lesson texts and question sheets (their recordings
+//      and pictures moved from Google Drive into the repository) and their questions.
+// `npm run seed` already does all this on a fresh database. Running this twice changes nothing.
 //
 //   npm run seed:sync-content
 import { db } from "./db.ts";
@@ -12,9 +14,16 @@ import type { Json } from "../modules/questions/questions.service.ts";
 import { courses, diagnostic, type QuestionGroup, type SeedQuestion } from "./seed-data.ts";
 import { createLessonPassage, type Orm } from "./seed-helpers.ts";
 import { lessonMediaFor } from "./seed-media.ts";
+import { mockTests } from "./seed-mock-tests-data.ts";
 
 type Option = { id: string; text: string };
-type Report = { questions: number; answers: number; passages: number; skipped: string[] };
+type Report = {
+  questions: number;
+  answers: number;
+  passages: number;
+  texts: number;
+  skipped: string[];
+};
 
 const isOptionList = (value: unknown): value is Option[] =>
   Array.isArray(value) &&
@@ -113,7 +122,7 @@ const syncQuiz = async (
 };
 
 export const syncSeedContent = async (orm: Orm): Promise<Report> => {
-  const report: Report = { questions: 0, answers: 0, passages: 0, skipped: [] };
+  const report: Report = { questions: 0, answers: 0, passages: 0, texts: 0, skipped: [] };
   const instructor = await orm.Users.first({ email: varchar<255>("instructor@ieltstudy.dev") });
   if (!instructor) throw new Error("Run `npm run seed` first.");
 
@@ -164,14 +173,64 @@ export const syncSeedContent = async (orm: Orm): Promise<Report> => {
       }
     }
   }
+
+  await syncMockTests(orm, report);
   return report;
+};
+
+// The mock tests: course description, lesson texts, question sheets (passages) and questions
+const syncMockTests = async (orm: Orm, report: Report) => {
+  for (const test of mockTests) {
+    const course = await orm.Courses.first({ title: varchar<255>(test.title) });
+    if (!course) continue; // not added to this database; `npm run seed:mock-tests` adds it
+    if (course.description !== test.description) {
+      await orm.Courses.where({ courseId: course.courseId }).update({
+        description: test.description,
+      });
+      report.texts++;
+    }
+
+    for (const lesson of test.lessons) {
+      const row = await orm.Lessons.first({
+        courseId: course.courseId,
+        title: varchar<255>(lesson.title),
+      });
+      if (!row) {
+        report.skipped.push(`${test.title} / ${lesson.title}: not found`);
+        continue;
+      }
+      if (row.content !== lesson.content) {
+        await orm.Lessons.where({ lessonId: row.lessonId }).update({ content: lesson.content });
+        report.texts++;
+      }
+      if (!lesson.quiz) continue;
+
+      const passages = await orm.PassagesMedia.where({ lessonId: row.lessonId }).all();
+      for (const group of lesson.quiz.groups) {
+        const seed = group.passage;
+        const passage = seed && passages.find((p) => p.title === seed.title);
+        if (seed && passage && passage.content !== seed.content) {
+          await orm.PassagesMedia.where({ passageId: passage.passageId }).update({
+            content: seed.content,
+          });
+          report.texts++;
+        }
+      }
+
+      const quiz = await orm.Quizzes.first({
+        lessonId: row.lessonId,
+        title: varchar<255>(lesson.quiz.title),
+      });
+      if (quiz) await syncQuiz(orm, quiz.quizId, lesson.quiz.groups, lesson.quiz.title, report);
+    }
+  }
 };
 
 if (import.meta.main) {
   try {
     const report = await db.transaction((tx) => syncSeedContent(tx.orm.public));
     console.log(
-      `Updated ${report.questions} questions, re-lettered ${report.answers} saved answers, added ${report.passages} recordings and videos.`,
+      `Updated ${report.questions} questions and ${report.texts} texts, re-lettered ${report.answers} saved answers, added ${report.passages} recordings and videos.`,
     );
     for (const line of report.skipped) console.warn(`Skipped: ${line}`);
   } finally {

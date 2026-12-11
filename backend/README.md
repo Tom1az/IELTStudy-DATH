@@ -71,7 +71,7 @@ All use the password in `SEED_PASSWORD`: `admin@ieltstudy.dev`, `instructor@ielt
 | `npm run typecheck` · `npm run lint` · `npm run format` | TypeScript, ESLint, Prettier |
 | `npm run seed` · `npm run seed:demo` | Sample data (the database must be empty / seeded first) |
 | `npm run seed:mock-tests` | Add the four real IELTS mock tests to a database seeded before they existed; adds nothing twice |
-| `npm run seed:sync-content` | Bring an older seeded database up to date with the seed content: rewritten questions (saved answers keep pointing at the option chosen) and the lesson recordings and videos. Keeps accounts and history; changes nothing the second time |
+| `npm run seed:sync-content` | Bring an older seeded database up to date with the seed content: rewritten questions (saved answers keep pointing at the option chosen) the lesson recordings and videos, and the mock-test texts (their recordings and pictures now come from `frontend/public/media/seed/mock-tests/` instead of Google Drive). Keeps accounts and history; changes nothing the second time |
 | `npm run eval` | The recommender's simulated evaluation |
 | `npm run db:migrate` · `npm run db:verify` | Apply migrations · check the database matches the schema |
 | `npm run contract:emit` · `npm run migration:plan` | After editing `schema.prisma` (see section 5) |

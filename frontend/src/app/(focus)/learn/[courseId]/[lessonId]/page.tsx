@@ -12,7 +12,7 @@ import { useAuth } from "@/lib/auth-context";
 import { SKILL_META, cx } from "@/lib/format";
 import { ErrorState, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
 import { AudioPlayer } from "@/components/media/AudioPlayer";
-import { TextWithDriveEmbeds, driveFiles } from "@/components/media/DriveEmbeds";
+import { TextWithMedia, mediaIn } from "@/components/media/TextWithMedia";
 import { SkillIcon } from "@/components/learning/SkillIcon";
 import { LessonDiscussion } from "@/components/community/LessonDiscussion";
 import { ReportButton } from "@/components/community/ReportButton";
@@ -74,7 +74,7 @@ function Sidebar({ view, onNavigate }: { view: LessonView; onNavigate?: () => vo
 }
 
 /** The lesson's reading texts, recordings and videos. For audio and video, `content` is the transcript. */
-function Passages({ passages, shownFiles }: { passages: LessonPassage[]; shownFiles: string[] }) {
+function Passages({ passages, shownMedia }: { passages: LessonPassage[]; shownMedia: string[] }) {
   return (
     <div className="mt-6 space-y-4">
       {passages.map((p) => (
@@ -84,7 +84,7 @@ function Passages({ passages, shownFiles }: { passages: LessonPassage[]; shownFi
           {p.type === "video" && (p.mediaUrl ? <video controls preload="metadata" playsInline src={p.mediaUrl} className="mt-3 aspect-video w-full rounded-lg bg-ink" /> : <p className="mt-2 text-sm text-ink-muted">The video isn&apos;t available.</p>)}
           {p.content && (
             p.type === "reading_text"
-              ? <div className="mt-3"><TextWithDriveEmbeds text={p.content} skip={shownFiles} className="text-[15px] leading-relaxed text-ink" /></div>
+              ? <div className="mt-3"><TextWithMedia text={p.content} skip={shownMedia} className="text-[15px] leading-relaxed text-ink" /></div>
               : <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold text-brand">Show transcript</summary><p className="mt-2 whitespace-pre-line leading-relaxed text-ink">{p.content}</p></details>
           )}
         </section>
@@ -174,8 +174,8 @@ export default function LessonPage() {
               </div>
             ) : (
               <>
-                {lesson.content && <div className="mt-6"><TextWithDriveEmbeds text={lesson.content} className="text-[15px] leading-relaxed text-ink" /></div>}
-                {view.passages.length > 0 && <Passages passages={view.passages} shownFiles={driveFiles(lesson.content ?? "").map((f) => f.id)} />}
+                {lesson.content && <div className="mt-6"><TextWithMedia text={lesson.content} className="text-[15px] leading-relaxed text-ink" /></div>}
+                {view.passages.length > 0 && <Passages passages={view.passages} shownMedia={mediaIn(lesson.content ?? "").map((m) => m.key)} />}
               </>
             )}
 

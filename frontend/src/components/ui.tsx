@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api/client";
 
 /* ───────── Text with clickable links ───────── */
 
-/** Text in which web addresses become links that open in a new tab (e.g. a recording on Google Drive). */
+/** Text in which web addresses become links that open in a new tab (e.g. a reference page). */
 export function LinkedText({ text }: { text: string }) {
   return (
     <>

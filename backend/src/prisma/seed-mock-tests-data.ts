@@ -4,8 +4,18 @@
 //
 // Reading and Listening are marked automatically. Writing and Speaking are prompts only: the
 // platform has no essay or speaking question type, so learners practise and mark them complete.
-// Recordings and pictures are Google Drive links (Supabase uploads did not work for Tâm).
+//
+// Source: Cambridge IELTS 18 Academic (Cambridge University Press & Assessment, 2023). The
+// Listening recordings are the book's tracks 05–08 (Test 2). The material is used for study in
+// this course project only; the copyright stays with Cambridge.
+//
+// The recordings and pictures are in frontend/public/media/seed/mock-tests/. A line holding a
+// "/media/..." path shows that file in place (a player for audio, the picture for an image).
 import type { CourseLevel, QuestionGroup, SkillWeights } from "./seed-data.ts";
+
+// Shown at the end of each mock test's description
+export const SOURCE =
+  "Source: Cambridge IELTS 18 Academic (Cambridge University Press & Assessment), used for study only.";
 
 export type MockLesson = {
   title: string;
@@ -28,7 +38,8 @@ export const mockTests: MockCourse[] = [
     title: "IELTS Mock Test – Reading 01",
     level: "intermediate",
     description:
-      "A full IELTS Academic Reading test: three passages, 38 questions, about 20 minutes per passage.",
+      "A full IELTS Academic Reading test: three passages, 38 questions, about 20 minutes per passage. " +
+      SOURCE,
     lessons: [
       {
         title: "Reading Passage 1",
@@ -737,11 +748,11 @@ Today, Leonardo's ideas are not simply valid, they actually suggest a way forwar
   {
     title: "IELTS Mock Test – Listening 01",
     level: "intermediate",
-    description: "A full IELTS Listening test in four parts. Each part links to its recording.",
+    description: "A full IELTS Listening test in four parts, each with its recording. " + SOURCE,
     lessons: [
       {
         title: "Listening Part 1",
-        content: `Audio (opens in Google Drive): https://drive.google.com/file/d/1uc_Az_pUS4a-f6QTqnD5-OZBXJAXTuxl/view?usp=drive_link
+        content: `Recording: /media/seed/mock-tests/listening-part-1.mp3
 
 Play the recording once, then answer questions 1–10.`,
         skills: {
@@ -754,7 +765,7 @@ Play the recording once, then answer questions 1–10.`,
               passage: {
                 type: "reading_text",
                 title: "Listening Part 1 – Working at Milo’s Restaurants",
-                content: `Audio (opens in Google Drive): https://drive.google.com/file/d/1uc_Az_pUS4a-f6QTqnD5-OZBXJAXTuxl/view?usp=drive_link
+                content: `Recording: /media/seed/mock-tests/listening-part-1.mp3
 
 [ PART 1 Questions 1–10 ]
 
@@ -900,9 +911,9 @@ Job Title 2: Junior chef
       },
       {
         title: "Listening Part 2",
-        content: `Audio (opens in Google Drive): https://drive.google.com/file/d/1Wey1K4Tse0SCIs8z3v_AQO0GB8ZVI1tp/view?usp=sharing
+        content: `Recording: /media/seed/mock-tests/listening-part-2.mp3
 
-Map for questions 5–10 (opens in Google Drive): https://drive.google.com/file/d/1fMfw_21W14qB9NkBGZHlNIncezXbIXcF/view?usp=drive_link`,
+Map for questions 5–10: /media/seed/mock-tests/listening-part-2-map.png`,
         skills: {
           L_SPECIFIC_DETAIL: 1,
           L_MAP_LABELLING: 1,
@@ -915,9 +926,9 @@ Map for questions 5–10 (opens in Google Drive): https://drive.google.com/file/
               passage: {
                 type: "reading_text",
                 title: "Listening Part 2 – A housing development",
-                content: `Audio (opens in Google Drive): https://drive.google.com/file/d/1Wey1K4Tse0SCIs8z3v_AQO0GB8ZVI1tp/view?usp=sharing
+                content: `Recording: /media/seed/mock-tests/listening-part-2.mp3
 
-Map for questions 5–10: https://drive.google.com/file/d/1fMfw_21W14qB9NkBGZHlNIncezXbIXcF/view?usp=drive_link`,
+Map for questions 5–10: /media/seed/mock-tests/listening-part-2-map.png`,
               },
               questions: [
                 {
@@ -1028,7 +1039,7 @@ Which TWO aspects of the planned housing development have people given positive 
                   type: "matching",
                   text: `Questions 5–10
 
-Label the map (link above): choose the correct letter, A–I, for items 5–10.`,
+Label the map (above): choose the correct letter, A–I, for items 5–10.`,
                   options: {
                     items: [
                       {
@@ -1116,7 +1127,7 @@ Label the map (link above): choose the correct letter, A–I, for items 5–10.`
       },
       {
         title: "Listening Part 3",
-        content: `Audio (opens in Google Drive): https://drive.google.com/file/d/1sIMwfCnPalst2QyYSVEpmbFSAb7Ibda8/view?usp=drive_link
+        content: `Recording: /media/seed/mock-tests/listening-part-3.mp3
 
 Two students, Adam and Michelle, discuss the Laki eruption of 1783.`,
         skills: {
@@ -1131,8 +1142,7 @@ Two students, Adam and Michelle, discuss the Laki eruption of 1783.`,
               passage: {
                 type: "reading_text",
                 title: "Listening Part 3 – The Laki eruption",
-                content:
-                  "Audio (opens in Google Drive): https://drive.google.com/file/d/1sIMwfCnPalst2QyYSVEpmbFSAb7Ibda8/view?usp=drive_link",
+                content: "Recording: /media/seed/mock-tests/listening-part-3.mp3",
               },
               questions: [
                 {
@@ -1351,7 +1361,7 @@ What comment do the students make about each country? Choose FOUR answers, A–F
       },
       {
         title: "Listening Part 4",
-        content: `Audio (opens in Google Drive): https://drive.google.com/file/d/1zEoJhXr0ZrwjTnjFxI1ZsD2MCaa1CgYS/view?usp=drive_link
+        content: `Recording: /media/seed/mock-tests/listening-part-4.mp3
 
 A talk about the history of pockets.`,
         skills: {
@@ -1365,7 +1375,7 @@ A talk about the history of pockets.`,
               passage: {
                 type: "reading_text",
                 title: "Listening Part 4 – Pockets",
-                content: `Audio (opens in Google Drive): https://drive.google.com/file/d/1zEoJhXr0ZrwjTnjFxI1ZsD2MCaa1CgYS/view?usp=drive_link
+                content: `Recording: /media/seed/mock-tests/listening-part-4.mp3
 
 PART 4 Questions 1–10
 Complete the notes below.
@@ -1496,18 +1506,19 @@ Pockets in women's clothes
     title: "IELTS Mock Test – Writing 01",
     level: "intermediate",
     description:
-      "IELTS Academic Writing Task 1 and Task 2. Write your answers on paper or in a document; they are not marked automatically.",
+      "IELTS Academic Writing Task 1 and Task 2. Write your answers on paper or in a document; they are not marked automatically. " +
+      SOURCE,
     lessons: [
       {
         title: "Writing Task 1",
         content: `You should spend about 20 minutes on this task.
 
-The chart in the link below shows the number of households in the US by their annual income in 2007, 2011 and 2015.
+The chart below shows the number of households in the US by their annual income in 2007, 2011 and 2015.
 Summarise the information by selecting and reporting the main features, and make comparisons where relevant.
 
 Write at least 150 words.
 
-https://drive.google.com/file/d/1OaPwMph6cHwmJnH4bKbIYY-wBuHg8hM2/view?usp=drive_link`,
+/media/seed/mock-tests/writing-task-1-chart.png`,
         skills: {
           W_TENSES: 1,
           W_CONDITIONALS: 1,
@@ -1541,7 +1552,8 @@ Give reasons for your answer and include any relevant examples from your own kno
     title: "IELTS Mock Test – Speaking 01",
     level: "intermediate",
     description:
-      "The three parts of the IELTS Speaking test, with the examiner’s questions to practise aloud.",
+      "The three parts of the IELTS Speaking test, with the examiner’s questions to practise aloud. " +
+      SOURCE,
     lessons: [
       {
         title: "Speaking Part 1",

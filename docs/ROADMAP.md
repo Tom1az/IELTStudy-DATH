@@ -21,6 +21,7 @@ IELTStudy is an adaptive IELTS platform (see `specs.md`). A 30-question diagnost
 | Remedial content | `lessons.kind = remedial`: outside the gated sequence, reached only through recommendations | Decided | Phase 1 |
 | Course editing after approval | Approved courses are locked; the instructor withdraws to draft, edits and resubmits | Decided | Phase 2 |
 | Auth tokens | JWT in the response body, 1 day, no refresh token; the user is reloaded from the database on every request | Decided | Phase 2 |
+| Mock-test media | The Cambridge recordings and pictures are committed with the other seed media instead of linked on Google Drive, so the tests don't depend on one person's Drive. They are copyrighted: keep the repository private, or remove `frontend/public/media/seed/mock-tests/` before making it public | Decided (2026-12-11) | Backlog |
 | Seed media | The seed courses' recordings and videos are committed under `frontend/public/media/seed/` (about 23 MB) and served by the frontend; their passages use `seed/...` paths, which the backend turns into `/media/...` URLs instead of signing them | Decided (2026-12-11) | Backlog |
 | Public catalog | Guests may read the approved catalog without logging in: `GET /courses`, `GET /courses/{id}`, its lesson outline (no content) and `GET /skills`. A token, if sent, must be valid. Enrolling, lessons and quizzes still need an account | Decided (2026-12-11) | Backlog |
 | Practice quizzes | Need a lesson (API rule), so they follow the lesson's access and lock rules | Decided | Phase 2 |
@@ -159,7 +160,8 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Cleaned on the way: the archived duplicate course and 58 duplicate questions dropped; blanks written as `______` so the quiz player puts the input in place; "Choose TWO" questions marked Y/N per option so the order of the two answers no longer matters; OCR slips fixed ("Al" → "AI"); one wrong explanation and a cut-off option corrected
 - [x] Recording and picture links (Google Drive) are clickable on lesson pages and in the quiz passage pane
 - [ ] Writing and Speaking are prompts only: the platform has no essay or speaking question type
-- [ ] Confirm the source of the test material and credit it in the report (the Drive recordings are named "C 18 section2-part1…4", which points to Cambridge IELTS 18)
+- [x] Source credited (README, course descriptions, report): Cambridge IELTS 18 Academic. The recordings are the book's tracks 05–08 (Test 2)
+- [ ] Tâm to confirm which test of the book the Reading, Writing and Speaking parts come from
 
 ## Public catalog (2026-12-11)
 
@@ -175,7 +177,7 @@ Checked the code against `proposal_VI.pdf` (brief) and `IELTStudyProposal.pdf` (
 - [x] Quiz player plays the real file with an exact time bar, seeking and pause/resume; the browser-speech fallback resumes from the last word
 - [x] Mock-test Drive recordings, maps and charts play inside the page (Drive preview)
 - [x] `npm run seed:sync-content` updates older databases without losing history
-- [x] The six mock-test Drive files open without a Google account (checked 2026-12-11); if one is ever made private again, its embedded player shows a sign-in page
+- [x] The mock tests' four recordings and two pictures moved from Google Drive into `frontend/public/media/seed/mock-tests/` (2026-12-11): they play in the app's own player and no longer depend on anyone's Drive
 
 ## Verification
 

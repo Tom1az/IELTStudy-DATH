@@ -5,7 +5,7 @@ import { Pause, Play, RotateCcw, Volume2 } from "lucide-react";
 import type { Passage, SkillCategory } from "@/lib/types";
 import { LinkedText } from "@/components/ui";
 import { AudioPlayer } from "@/components/media/AudioPlayer";
-import { TextWithDriveEmbeds } from "@/components/media/DriveEmbeds";
+import { TextWithMedia } from "@/components/media/TextWithMedia";
 import { cx } from "@/lib/format";
 
 type ScriptLine = { speaker?: string; text: string };
@@ -193,7 +193,7 @@ export function PassagePane({ passage, revealScript = false, skill }: { passage:
                 <LinkedText text={p.text} />
               </p>
             ) : (
-              <TextWithDriveEmbeds key={i} text={p.text} className="text-[15px] leading-[1.85] text-ink" />
+              <TextWithMedia key={i} text={p.text} tone="brand" className="text-[15px] leading-[1.85] text-ink" />
             )
           ))}
         </div>
