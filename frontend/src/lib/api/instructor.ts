@@ -54,6 +54,10 @@ export interface QuestionInput {
 /** Content can only change while the course is a draft or was rejected (API rule, 409 otherwise). */
 export const isEditable = (course: BackendCourse) => course.status === "draft" || course.status === "rejected";
 
+/** A lesson can change while its course can, or while it is a draft (or rejected) lesson added to an approved course. */
+export const isLessonEditable = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
+  isEditable(course) || (course.status === "approved" && (lesson.status === "draft" || lesson.status === "rejected"));
+
 async function loadCategories(): Promise<SkillCategories> {
   const res = await backendRequest<{ skills: BackendSkill[] }>("GET", "/skills");
   return toSkillCategories(res.skills);
@@ -168,6 +172,15 @@ export const instructorApi = {
     const put = await fetch(ticket.upload.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
     if (!put.ok) throw new ApiError(put.status, `HTTP_${put.status}`, "The file upload failed. Try again.");
     return ticket.upload.path;
+  },
+
+  /** A lesson added to an approved course: send it to an admin, or take it back to keep editing. */
+  async submitLesson(lessonId: number) {
+    await backendRequest("POST", `/lessons/${lessonId}/submit`);
+  },
+
+  async withdrawLesson(lessonId: number) {
+    await backendRequest("POST", `/lessons/${lessonId}/withdraw`);
   },
 
   async createPassage(input: PassageInput) {

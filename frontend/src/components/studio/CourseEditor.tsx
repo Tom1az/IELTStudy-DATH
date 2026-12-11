@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Archive, ArrowDown, ArrowUp, Eye, Pencil, Plus, Send, Trash2, Undo2, ChevronLeft } from "lucide-react";
 import { ApiError, instructorApi } from "@/lib/api";
-import { isEditable } from "@/lib/api/instructor";
+import { isEditable, isLessonEditable } from "@/lib/api/instructor";
 import type { BackendCourse, BackendCourseLevel, BackendLesson } from "@/lib/api/backend-types";
 import { buildSyllabus, toCourse } from "@/lib/api/mappers";
 import { useAsync } from "@/lib/hooks";
@@ -13,6 +13,7 @@ import { SKILL_META } from "@/lib/format";
 import { Alert, ConfirmDialog, ErrorState, Modal, PageLoader, Select, Spinner, Tabs, TextArea, TextInput, useToast } from "@/components/ui";
 import { SkillTile } from "@/components/learning/SkillIcon";
 import { CourseStatusPill } from "@/components/studio/CourseStatusPill";
+import { LessonStatusPill } from "@/components/studio/LessonStatusPill";
 import { SkillPicker } from "@/components/studio/SkillPicker";
 
 type Tab = "lessons" | "details";
@@ -44,7 +45,7 @@ function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendC
         // Lesson tags say what the lesson teaches; unlike questions, their weights don't need to add up to 1
         skills: f.skillIds.map((id) => ({ skillId: Number(id), weight: 1 })),
       });
-      toast("Lesson created.");
+      toast(course.status === "approved" ? "Draft lesson created. Submit it for review when it's ready." : "Lesson created.");
       onDone();
     } catch (e) {
       if (e instanceof ApiError && e.fields) setErrs(e.fields);
@@ -56,6 +57,7 @@ function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendC
 
   return (
     <Modal open onClose={onClose} title="Add a lesson" wide footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={save} disabled={pending}>{pending && <Spinner className="h-4 w-4" />}Create lesson</button></>}>
+      {course.status === "approved" && <Alert tone="info" className="mb-4">This course is live, so the new lesson starts as a draft. Add its text, recordings, videos and quiz, then submit it: learners see it once an admin approves it.</Alert>}
       <div className="grid gap-4 sm:grid-cols-2">
         <TextInput label="Title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} error={errs.title} placeholder="e.g. Diagram labelling" />
         <Select label="Kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as BackendLesson["kind"] })}>
@@ -106,14 +108,14 @@ function DetailsForm({ course, onSaved }: { course: BackendCourse; onSaved: () =
   );
 }
 
-function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, editable, busy }: {
-  lesson: BackendLesson; label: string; canMoveUp: boolean; canMoveDown: boolean; onMove: (dir: -1 | 1) => void; onDelete: () => void; editable: boolean; busy: boolean;
+function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, editable, lessonEditable, busy }: {
+  lesson: BackendLesson; label: string; canMoveUp: boolean; canMoveDown: boolean; onMove: (dir: -1 | 1) => void; onDelete: () => void; editable: boolean; lessonEditable: boolean; busy: boolean;
 }) {
   return (
     <li className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center">
       <span className="w-6 text-sm font-semibold text-ink-muted">{label}</span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{lesson.title}</p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">{lesson.title} <LessonStatusPill status={lesson.status} /></p>
         <p className="text-xs text-ink-muted">{lesson.skills.map((s) => s.name).join(", ")}</p>
       </div>
       <div className="flex items-center gap-1">
@@ -123,8 +125,8 @@ function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, ed
             <button className="rounded-lg p-2 hover:bg-line/50 disabled:opacity-30" disabled={!canMoveDown || busy} onClick={() => onMove(1)} aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
           </>
         )}
-        <Link href={`/instructor/lessons/${lesson.lessonId}`} className="btn-outline btn-sm"><Pencil className="h-3.5 w-3.5" /> {editable ? "Edit" : "Open"}</Link>
-        {editable && <button className="rounded-lg p-2 text-ink-muted hover:bg-line/50 hover:text-danger" onClick={onDelete} aria-label="Delete lesson"><Trash2 className="h-4 w-4" /></button>}
+        <Link href={`/instructor/lessons/${lesson.lessonId}`} className="btn-outline btn-sm"><Pencil className="h-3.5 w-3.5" /> {lessonEditable ? "Edit" : "Open"}</Link>
+        {lessonEditable && <button className="rounded-lg p-2 text-ink-muted hover:bg-line/50 hover:text-danger" onClick={onDelete} aria-label="Delete lesson"><Trash2 className="h-4 w-4" /></button>}
       </div>
     </li>
   );
@@ -145,6 +147,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
   const { course, lessons, categories } = data;
   const editable = isEditable(course);
+  // A live course takes new lessons, which an admin reviews one by one
+  const canAddLessons = editable || course.status === "approved";
   const sections = buildSyllabus(lessons, categories);
   const remedial = lessons.filter((l) => l.kind === "remedial");
 
@@ -190,7 +194,9 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       {course.status === "approved" && course.reviewFeedback && <Alert tone="success" className="mt-4"><strong>Reviewer note:</strong> {course.reviewFeedback}</Alert>}
       {!editable && course.status !== "archived" && (
         <Alert tone="info" className="mt-4">
-          {course.status === "pending_review" ? "This course is waiting for review" : "This course is approved"}, so its content is locked. Withdraw it to draft to make changes, then submit it again.
+          {course.status === "pending_review"
+            ? "This course is waiting for review, so its content is locked. Withdraw it to draft to make changes, then submit it again."
+            : "This course is live, so its published lessons are locked. You can still add new lessons with their recordings, videos and quizzes: each one goes to an admin for review. To change a live lesson, withdraw the course to draft."}
         </Alert>
       )}
 
@@ -198,7 +204,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       <div className="pt-6">
         {tab === "lessons" && (
           <div className="space-y-6">
-            {editable && <div className="flex justify-end"><button className="btn-primary" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add lesson</button></div>}
+            {canAddLessons && <div className="flex justify-end"><button className="btn-primary" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add lesson</button></div>}
             {sections.length === 0 && <p className="card p-5 text-sm text-ink-muted">No core lessons yet. A course needs at least one core lesson before it can be submitted.</p>}
             {sections.map((section) => (
               <section key={section.skill} className="overflow-hidden rounded-2xl border border-line bg-white">
@@ -208,7 +214,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
                 </div>
                 <ul className="divide-y divide-line">
                   {section.entries.map((entry, i) => (
-                    <LessonRow key={entry.lesson.lessonId} lesson={entry.lesson} label={String(entry.order)} editable={editable} busy={!!busy}
+                    <LessonRow key={entry.lesson.lessonId} lesson={entry.lesson} label={String(entry.order)} editable={editable} lessonEditable={isLessonEditable(course, entry.lesson)} busy={!!busy}
                       canMoveUp={i > 0} canMoveDown={i < section.entries.length - 1}
                       // Moving swaps the position with the neighbour in the same skill section
                       onMove={(dir) => act("move", () => instructorApi.swapOrder(entry.lesson, section.entries[i + dir].lesson), "Order updated.")}
@@ -223,7 +229,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
               </div>
               {remedial.length === 0 ? <p className="px-4 py-5 text-sm text-ink-muted">No remedial lessons yet.</p> : (
                 <ul className="divide-y divide-line">
-                  {remedial.map((l) => <LessonRow key={l.lessonId} lesson={l} label="R" editable={editable} busy={!!busy} canMoveUp={false} canMoveDown={false} onMove={() => {}} onDelete={() => setDeleting(l)} />)}
+                  {remedial.map((l) => <LessonRow key={l.lessonId} lesson={l} label="R" editable={editable} lessonEditable={isLessonEditable(course, l)} busy={!!busy} canMoveUp={false} canMoveDown={false} onMove={() => {}} onDelete={() => setDeleting(l)} />)}
                 </ul>
               )}
             </section>
