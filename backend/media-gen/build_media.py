@@ -39,7 +39,7 @@ VOICE_FILES = {
     "vctk": ("en_GB-vctk-medium", 4),  # speaker p259, a male southern English voice
 }
 
-# British letter names, spoken one at a time so spelled names come out letter by letter
+# British letter names, as phonemes: Piper reads a lone capital letter as a word ("A" as "uh")
 LETTERS = {
     "A": "ˈeɪ", "B": "bˈiː", "C": "sˈiː", "D": "dˈiː", "E": "ˈiː", "F": "ˈɛf", "G": "dʒˈiː",
     "H": "ˈeɪtʃ", "I": "ˈaɪ", "J": "dʒˈeɪ", "K": "kˈeɪ", "L": "ˈɛl", "M": "ˈɛm", "N": "ˈɛn",
@@ -53,13 +53,18 @@ SPELLED = re.compile(r"\b[A-Z](?:-[A-Z]){1,}\b")
 TARGET_DBFS = -20.0
 
 # Pauses, in seconds, modelled on recorded exam dialogues: a short beat between sentences of one
-# turn, a quicker reply after a question, and a clear gap between spelled letters.
+# turn and a quicker reply after a question.
 SENTENCE_GAP = 0.32
 AFTER_QUESTION_GAP = 0.38
-LETTER_GAP = 0.24
+LETTER_GROUP_GAP = 0.35  # between groups of three letters in a long spelled name
 TURN_GAP = 0.45
 REPLY_GAP = 0.3  # the other speaker answering a question
 SAME_SPEAKER_GAP = 0.5  # a narrator's next paragraph, or one speaker's next line
+
+# Spelled words: Piper is slowed down (a person spells more slowly than they talk), and each word
+# gets up to this many takes until Whisper hears every letter right (see Voices.spell)
+SPELL_SPEEDS = (1.55, 1.45, 1.65)
+SPELL_ATTEMPTS = 16
 
 # ---------------------------------------------------------------------------------------------
 # Speech
@@ -69,6 +74,7 @@ class Voices:
     def __init__(self, folder: Path):
         self.folder = folder
         self.loaded: dict[str, PiperVoice] = {}
+        self.unclear: list[str] = []  # spelled words no take got right, reported at the end
 
     def _voice(self, vid: str) -> tuple[PiperVoice, SynthesisConfig]:
         name, speaker = VOICE_FILES[vid]
@@ -98,24 +104,54 @@ class Voices:
             prev = phonemes
         return parts
 
+    def _spelling_takes(self, vid: str, letters: list[str]):
+        """Ways to say a spelled word, tried in turn: the letters as one list in a single breath
+        (the most natural intonation), then in groups of three, as people spell long names."""
+        voice, base = self._voice(vid)
+        for attempt in range(SPELL_ATTEMPTS):
+            ls = SPELL_SPEEDS[attempt % len(SPELL_SPEEDS)]
+            cfg = SynthesisConfig(speaker_id=base.speaker_id, length_scale=ls, noise_scale=0.45, noise_w_scale=0.55)
+            if attempt % 2 == 0 or len(letters) <= 4:
+                chunks = [", ".join(f"[[ {LETTERS[x]} ]]" for x in letters) + "."]
+            else:
+                chunks = [", ".join(f"[[ {LETTERS[x]} ]]" for x in letters[i : i + 3]) + "." for i in range(0, len(letters), 3)]
+            parts: list[np.ndarray] = []
+            for chunk in chunks:
+                if parts:
+                    parts.append(silence(LETTER_GROUP_GAP))
+                parts += [level(trim(c.audio_int16_array), TARGET_DBFS - 1.0) for c in voice.synthesize(chunk, syn_config=cfg)]
+            yield np.concatenate(parts)
+
+    def spell(self, vid: str, word: str) -> np.ndarray:
+        """A spelled word such as H-A-R-T-L-E-Y. Piper often blurs a letter (M heard as N, a G as
+        a D, a first A swallowed), so each take is transcribed with Whisper and the first one in
+        which every letter is heard correctly is kept; if none is, the closest one, with a warning."""
+        import difflib
+
+        letters = word.split("-")
+        target = "".join(letters)
+        best: tuple[float, np.ndarray | None] = (-1.0, None)
+        for take in self._spelling_takes(vid, letters):
+            heard = heard_letters(take)
+            if heard == target:
+                return take
+            score = difflib.SequenceMatcher(None, heard, target).ratio()
+            if score > best[0]:
+                best = (score, take)
+        print(f"  warning: no take of {word} ({vid}) was heard letter for letter; kept the closest ({best[0]:.2f})", file=sys.stderr)
+        self.unclear.append(f"{word} ({vid})")
+        return best[1]
+
     def say(self, vid: str, text: str) -> np.ndarray:
-        """Speaks one turn. Spelled words such as H-A-R-T-L-E-Y are read letter by letter, each
-        letter with list intonation (a comma after it, a full stop after the last) and brought to
-        the same level as the rest of the turn, so the voice doesn't jump."""
+        """Speaks one turn. Spelled words such as H-A-R-T-L-E-Y are read as one list with the
+        intonation of a person spelling (see `spell`), at the same level as the rest of the turn."""
         parts: list[np.ndarray] = []
         pos = 0
         for m in SPELLED.finditer(text):
             before = text[pos : m.start()].strip()
             if before:
                 parts += self._speak(vid, before) + [silence(SENTENCE_GAP)]
-            letters = m.group(0).split("-")
-            for i, letter in enumerate(letters):
-                if i:
-                    parts.append(silence(LETTER_GAP))
-                mark = "." if i == len(letters) - 1 else ","
-                # A single letter sounds louder than a sentence at the same level, so it sits a little lower
-                parts += [level(a, TARGET_DBFS - 1.5) for a, _ in self._sentences(vid, f"[[ {LETTERS[letter]} ]]{mark}")]
-            parts.append(silence(SENTENCE_GAP))
+            parts += [self.spell(vid, m.group(0)), silence(SENTENCE_GAP)]
             pos = m.end()
         rest = text[pos:].strip(" .")
         if rest:
@@ -123,6 +159,22 @@ class Voices:
         while parts and not parts[-1].any():
             parts.pop()  # no trailing pause: the caller decides the gap after a turn
         return np.concatenate(parts) if parts else silence(0.1)
+
+
+_whisper = None
+
+
+def heard_letters(audio: np.ndarray) -> str:
+    """The letters Whisper hears in a spelled word (Piper's 22.05 kHz audio, resampled to 16 kHz)."""
+    global _whisper
+    if _whisper is None:
+        from faster_whisper import WhisperModel
+
+        _whisper = WhisperModel("small.en", device="cpu", compute_type="int8")
+    x = audio.astype(np.float32) / 32768
+    pcm = np.interp(np.arange(0, len(x), SR / 16000), np.arange(len(x)), x).astype(np.float32)
+    segs, _ = _whisper.transcribe(pcm, language="en", beam_size=5, initial_prompt="The caller spells the name letter by letter: B-R-O-W-N.")
+    return "".join(c for c in " ".join(s.text for s in segs).upper() if c.isalpha())
 
 
 def silence(seconds: float) -> np.ndarray:
@@ -541,6 +593,10 @@ def main() -> None:
             out.parent.mkdir(parents=True, exist_ok=True)
             (build_audio if spec["type"] == "listening_audio" else build_video)(spec, voices, out)
             print("built", spec["mediaPath"], flush=True)
+        if voices.unclear:
+            # Try another voice for that speaker in seed-media.ts, or other letters
+            print("Spelled words not heard letter for letter: " + ", ".join(voices.unclear), file=sys.stderr)
+            sys.exit(1)
     if (args.check or args.check_only) and not check(specs):
         sys.exit(1)
 

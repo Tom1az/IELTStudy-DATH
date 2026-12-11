@@ -151,7 +151,8 @@ export const LESSON_MEDIA: Record<string, MediaSpec[]> = {
       type: "listening_audio",
       title: "Practice recording: enrolling at a language school",
       mediaPath: `${P}enrolling.mp3`,
-      voices: { Receptionist: "cori", Student: "northern" },
+      // The student spells a name, and this voice spells most clearly
+      voices: { Receptionist: "northern", Student: "alba" },
       lines: [
         {
           speaker: "Receptionist",
@@ -330,11 +331,11 @@ export const LESSON_MEDIA: Record<string, MediaSpec[]> = {
       type: "listening_audio",
       title: "Practice recording: letters, numbers and dates",
       mediaPath: `${P}letters-numbers-dates.mp3`,
-      voices: { "": "cori" },
+      voices: { "": "alba" }, // the clearest voice for letters
       lines: [
         {
-          text: "Let's practise the letters that are easy to confuse. Listen: A, H, J, K.",
-          tts: "Let's practise the letters that are easy to confuse. Listen: A-H-J-K.",
+          text: "Let's practise the letters that are easy to confuse. Listen: H, A, J, K.",
+          tts: "Let's practise the letters that are easy to confuse. Listen: H-A-J-K.",
         },
         { text: "Now: B, C, D, E, G, P, T, V.", tts: "Now: B-C-D-E-G-P-T-V." },
         { text: "Now spell this surname with me: Graves. G-R-A-V-E-S." },

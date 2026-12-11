@@ -2,7 +2,8 @@
 // touching accounts or learning history:
 //   1. rewrites the seeded quiz questions (text, options, answer key, explanation) in place, and
 //      re-letters saved answers so each still points at the option the learner chose;
-//   2. adds the lesson recordings and videos from seed-media.ts that the database doesn't have;
+//   2. adds the lesson recordings and videos from seed-media.ts that the database doesn't have,
+//      and updates the transcripts of those it has;
 //   3. updates the mock tests' descriptions, lesson texts and question sheets (their recordings
 //      and pictures moved from Google Drive into the repository) and their questions.
 // `npm run seed` already does all this on a fresh database. Running this twice changes nothing.
@@ -154,6 +155,16 @@ export const syncSeedContent = async (orm: Orm): Promise<Report> => {
     for (const lesson of lessons) {
       const media = lessonMediaFor(lesson.title);
       const existing = await orm.PassagesMedia.where({ lessonId: lesson.lessonId }).all();
+      // A recording that was rebuilt with a changed script: its transcript follows
+      for (const item of media) {
+        const row = existing.find((p) => p.title === item.title);
+        if (row && row.content !== item.content) {
+          await orm.PassagesMedia.where({ passageId: row.passageId }).update({
+            content: item.content,
+          });
+          report.texts++;
+        }
+      }
       const missing = media.filter((m) => !existing.some((p) => p.title === m.title));
       if (missing.length === 0) continue;
 

@@ -36,8 +36,12 @@ After changing a transcript, also update existing databases with `npm run seed:s
   their default speed and with less random variation, so a voice keeps the same tone from one
   sentence to the next. A line can carry phonemes (`tts` in `seed-media.ts`) to force a stress,
   e.g. PREsent / preSENT.
-- Spelled words (`W-H-I-T-C-O-M-B-E`): one letter at a time, each at the same level, with the
-  rising tone of a list and a falling tone on the last letter, as a person spells a name.
+- Spelled words (`W-H-I-T-C-O-M-B-E`): read as one list, a little slower than speech, with the
+  rising tone of a list and a falling tone on the last letter, as a person spells a name. Piper
+  sometimes blurs a letter (M heard as N, G as D), so each spelled word is made in several takes
+  and transcribed with Whisper (so `faster-whisper` is needed for every build), and the first take
+  in which every letter is heard right is kept. The build fails if no take is right: give that
+  speaker another voice in `seed-media.ts` (`alba` spells most clearly) or change the letters.
 - Level: every sentence is brought to the same perceived loudness (K-weighted, as in ITU-R
   BS.1770) before the lines are joined, so no speaker or sentence is much louder than the rest.
   The finished file is then normalised to −16 LUFS in two passes with one fixed gain, which keeps

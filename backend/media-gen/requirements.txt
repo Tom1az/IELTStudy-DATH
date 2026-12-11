@@ -1,5 +1,5 @@
 piper-tts>=1.3
 pillow>=11
 numpy>=2
-# only for --check
+# checks spelled names while building, and every file with --check
 faster-whisper>=1.1
