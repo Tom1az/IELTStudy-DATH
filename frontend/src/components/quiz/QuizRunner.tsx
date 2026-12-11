@@ -141,6 +141,14 @@ export function QuizRunner({ title, skill, sections, initialAnswers = {}, initia
 
   const saving = saveState === "saving";
   const low = timed && remaining <= 60;
+  const onLastSection = sectionIdx === sections.length - 1;
+  const nextSection = () => {
+    if (onLastSection) return;
+    setSectionIdx(sectionIdx + 1);
+    setPassageOpen(false);
+    qPane.current?.scrollTo({ top: 0 });
+  };
+
   const firstNumber = offsets[sectionIdx] + 1;
   const lastNumber = offsets[sectionIdx] + section.questions.length;
   const subtitle = [skill ? SKILL_META[skill].label : null, sections.length > 1 ? section.title : null].filter(Boolean).join(" · ");
@@ -225,11 +233,6 @@ export function QuizRunner({ title, skill, sections, initialAnswers = {}, initia
               <QuestionView key={q.id} q={q} number={offsets[sectionIdx] + i + 1} value={answers[q.id] ?? ""} onChange={(v) => set(q.id, v)} disabled={submitting} />
             ))}
           </div>
-          {sectionIdx < sections.length - 1 && (
-            <button className="btn-outline mt-8" onClick={() => { setSectionIdx(sectionIdx + 1); setPassageOpen(false); qPane.current?.scrollTo({ top: 0 }); }}>
-              Next section: {sections[sectionIdx + 1].title} <ArrowRight className="h-4 w-4" />
-            </button>
-          )}
         </section>
       </div>
 
@@ -248,7 +251,14 @@ export function QuizRunner({ title, skill, sections, initialAnswers = {}, initia
         </div>
         <div className="flex gap-2.5">
           {onSave && <button className="btn-outline h-12 flex-1 px-5 md:flex-none" onClick={saveAndExit} disabled={saving || submitting}>{saving && <Spinner className="h-4 w-4" />}Save and exit</button>}
-          <button className="btn-primary h-12 flex-1 px-5 md:flex-none" onClick={() => (answered < flat.length ? setConfirm(true) : doSubmit())} disabled={submitting}>
+          {sections.length > 1 && (
+            <button className="btn-primary h-12 flex-1 px-5 disabled:hover:bg-brand disabled:hover:shadow-none md:flex-none" onClick={nextSection} disabled={onLastSection || submitting}
+              title={onLastSection ? "This is the last section" : `Go to ${sections[sectionIdx + 1].title}`}>
+              Next section <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+          {/* Until the last section, "Next section" is the main action and Submit steps back */}
+          <button className={cx("h-12 flex-1 px-5 md:flex-none", onLastSection ? "btn-primary" : "btn-outline")} onClick={() => (answered < flat.length ? setConfirm(true) : doSubmit())} disabled={submitting}>
             {submitting && <Spinner className="h-4 w-4" />}Submit answers <ArrowRight className="h-4 w-4" />
           </button>
         </div>
