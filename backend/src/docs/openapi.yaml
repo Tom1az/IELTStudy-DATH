@@ -3879,7 +3879,7 @@ components:
             `course.approved`, `course.rejected` (to the instructor), `course.new_lessons` (to enrolled learners),
             `attempt.feedback` and `attempt.time_up` (to the learner: an attempt the time limit closed and graded),
             `lesson.approved` and `lesson.rejected` (to the instructor, for a lesson added to an approved course),
-            `comment.reply` (to the parent comment's author), `comment.new` (to the course's instructor, for a
+            `comment.reply` (to the parent comment's author and everyone who replied in the thread before), `comment.new` (to the course's instructor, for a
             new top-level comment on one of their lessons), `report.handled` (to the reporter).
         title: { type: string }
         body: { type: [string, "null"] }

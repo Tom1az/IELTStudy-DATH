@@ -82,6 +82,35 @@ describe("lesson discussion", () => {
     expect(notes.map((n) => n.type)).toEqual(["comment.reply"]);
   });
 
+  it("tells everyone in a thread about a reply, and names the instructor", async () => {
+    const { instructor, alice, bob, course, lesson } = await setUp();
+    const question = (await post(lesson.lessonId, alice.userId, { body: "Is the answer B?" })).body
+      .comment;
+    await post(lesson.lessonId, bob.userId, { body: "I think so.", parentId: question.commentId });
+    const answer = await post(lesson.lessonId, instructor.userId, {
+      body: "Yes, B.",
+      parentId: question.commentId,
+    });
+    expect(answer.status).toBe(201);
+
+    const repliesFor = async (userId: number) =>
+      (await db.orm.public.Notifications.where({ userId }).all()).filter(
+        (n) => n.type === "comment.reply",
+      );
+    const toAlice = await repliesFor(alice.userId);
+    expect(toAlice).toHaveLength(2);
+    const fromInstructor = toAlice.find((n) => n.title.startsWith("Your instructor"));
+    expect(fromInstructor?.title).toContain("replied to your comment");
+    expect(fromInstructor?.link).toBe(
+      `/learn/${course.courseId}/${lesson.lessonId}#comment-${answer.body.comment.commentId}`,
+    );
+    const toBob = await repliesFor(bob.userId);
+    expect(toBob).toHaveLength(1);
+    expect(toBob[0].title).toMatch(/^Your instructor .* also replied in a discussion you joined/);
+    // Nobody hears about their own reply
+    expect(await repliesFor(instructor.userId)).toHaveLength(0);
+  });
+
   it("follows the lesson's access rule", async () => {
     const { outsider, lesson } = await setUp();
     expect((await list(lesson.lessonId, outsider.userId)).status).toBe(403);

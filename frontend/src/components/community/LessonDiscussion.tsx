@@ -117,6 +117,30 @@ export function LessonDiscussion({ lessonId }: { lessonId: string }) {
 
   useEffect(() => { setLoading(true); setPages(1); load(1); }, [load]);
 
+  // Opened from a notification (`#comment-123`): load older pages until that comment is there,
+  // then bring it into view and mark it for a moment
+  const [target, setTarget] = useState<string | null>(null);
+  useEffect(() => {
+    const read = () => setTarget(/^#comment-\d+$/.test(window.location.hash) ? window.location.hash.slice(1) : null);
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  useEffect(() => {
+    if (!target || loading || !meta) return;
+    const el = document.getElementById(target);
+    if (!el) {
+      if (pages < meta.totalPages && pages < 20) { const next = pages + 1; setPages(next); load(next); }
+      else setTarget(null);
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("comment-flash");
+    // Not cleared on re-render: clearing the target re-runs this effect straight away
+    window.setTimeout(() => el.classList.remove("comment-flash"), 2600);
+    setTarget(null);
+  }, [target, loading, meta, pages, threads, load]);
+
   const refresh = () => load(pages);
 
   return (

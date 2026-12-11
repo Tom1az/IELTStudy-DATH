@@ -48,8 +48,13 @@ export const notificationsApi = {
 
   /** Just the number for the bell. */
   async unreadCount(): Promise<number> {
-    const res = await backendRequest<{ unreadCount: number }>("GET", "/me/notifications?unread=true&pageSize=1");
-    return res.unreadCount;
+    return (await notificationsApi.unreadSummary()).count;
+  },
+
+  /** The unread count and the newest unread notification, in one call. */
+  async unreadSummary(): Promise<{ count: number; latest: AppNotification | null }> {
+    const res = await backendRequest<{ unreadCount: number; notifications: BackendNotification[] }>("GET", "/me/notifications?unread=true&pageSize=1");
+    return { count: res.unreadCount, latest: res.notifications[0] ? toNotification(res.notifications[0]) : null };
   },
 
   async markRead(id: string): Promise<void> {

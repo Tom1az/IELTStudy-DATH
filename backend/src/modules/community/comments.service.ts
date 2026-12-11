@@ -179,13 +179,37 @@ export const createComment = async (
         link: `/instructor/discussions#comment-${created.commentId}`,
       });
     }
-    if (parent && parent.userId !== viewer.userId) {
-      await notify(tx.orm.public, parent.userId, {
-        type: "comment.reply",
-        title: `${viewer.fullName} replied to your comment on "${lesson.title}"`,
-        body: input.body.length > 200 ? `${input.body.slice(0, 199)}…` : input.body,
-        link: `/learn/${course.courseId}/${lesson.lessonId}#comment-${parent.commentId}`,
-      });
+    if (parent) {
+      // Everyone in the thread hears about a reply: the person who asked, and anyone who has
+      // replied before (so a learner who joined in sees the instructor's answer too)
+      const earlier = await tx.orm.public.LessonComments.where((c) =>
+        and(c.parentId.eq(parent.commentId), c.deletedAt.isNull()),
+      ).all();
+      const others = new Set(earlier.map((r) => r.userId));
+      others.delete(parent.userId);
+      others.delete(viewer.userId);
+      const who =
+        course.instructorId === viewer.userId
+          ? `Your instructor ${viewer.fullName}`
+          : viewer.fullName;
+      const body = input.body.length > 200 ? `${input.body.slice(0, 199)}…` : input.body;
+      const link = `/learn/${course.courseId}/${lesson.lessonId}#comment-${created.commentId}`;
+      if (parent.userId !== viewer.userId) {
+        await notify(tx.orm.public, parent.userId, {
+          type: "comment.reply",
+          title: `${who} replied to your comment on "${lesson.title}"`,
+          body,
+          link,
+        });
+      }
+      for (const userId of others) {
+        await notify(tx.orm.public, userId, {
+          type: "comment.reply",
+          title: `${who} also replied in a discussion you joined on "${lesson.title}"`,
+          body,
+          link,
+        });
+      }
     }
     return created;
   });

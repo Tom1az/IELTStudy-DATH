@@ -16,6 +16,7 @@ import { TextWithMedia, mediaIn } from "@/components/media/TextWithMedia";
 import { SkillIcon } from "@/components/learning/SkillIcon";
 import { LessonDiscussion } from "@/components/community/LessonDiscussion";
 import { ReportButton } from "@/components/community/ReportButton";
+import { NotificationBell } from "@/components/community/NotificationBell";
 
 function Sidebar({ view, onNavigate }: { view: LessonView; onNavigate?: () => void }) {
   const [openSkill, setOpenSkill] = useState<SkillCategory | null>(view.lesson.skill);
@@ -139,12 +140,16 @@ export default function LessonPage() {
           <ChevronLeft className="h-4 w-4 shrink-0" /> <span className="truncate">{user && user.role !== "learner" ? exit.label : course.title}</span>
         </Link>
         <button className="ml-2 rounded-md p-1.5 hover:bg-brand-tint lg:hidden" onClick={() => setDrawer(true)} aria-label="Show course content"><ListTree className="h-4 w-4" /></button>
-        {enrollment && (
-          <div className="ml-auto flex items-center gap-3 md:gap-4">
-            <div className="hidden w-[170px] sm:block"><ProgressBar value={view.progress.done} max={view.progress.total} color="bg-brand" track="bg-brand-tint" height="h-1.5" label="Course progress" /></div>
-            <span className="whitespace-nowrap text-xs font-semibold md:text-[13px]">{view.progress.done} of {view.progress.total} lessons complete</span>
-          </div>
-        )}
+        <div className="ml-auto flex items-center gap-3 md:gap-4">
+          {enrollment && (
+            <>
+              <div className="hidden w-[170px] sm:block"><ProgressBar value={view.progress.done} max={view.progress.total} color="bg-brand" track="bg-brand-tint" height="h-1.5" label="Course progress" /></div>
+              <span className="whitespace-nowrap text-xs font-semibold md:text-[13px]">{view.progress.done} of {view.progress.total} lessons complete</span>
+            </>
+          )}
+          {/* Replies to the learner's comments arrive while they study */}
+          {user && <NotificationBell />}
+        </div>
       </header>
 
       <div className="flex flex-1">
