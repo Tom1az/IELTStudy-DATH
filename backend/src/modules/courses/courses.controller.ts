@@ -8,6 +8,7 @@ import { buildCourse, buildCourses, buildEnrollments } from "./course-views.ts";
 import {
   assertCourseOwner,
   assertEditable,
+  noteLiveEdit,
   changeCourseStatus,
   findVisibleCourse,
   isCourseOwner,
@@ -161,6 +162,7 @@ const updateCourse = async (req: Request, res: Response) => {
   if (!updated) {
     throw httpError(404, "Course not found");
   }
+  await noteLiveEdit(course, req.user!, "the course details");
 
   return res.status(200).json({
     course: await buildCourse(updated, req.user!),

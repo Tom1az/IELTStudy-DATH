@@ -24,7 +24,7 @@ beforeEach(async () => {
 });
 
 // An instructor with a course (draft by default), a lesson and two questions of their own
-const setUp = async (status: "draft" | "approved" = "draft") => {
+const setUp = async (status: "draft" | "approved" | "pending_review" = "draft") => {
   const { user: instructor } = await createTestUser({ role: "instructor" });
   const course = await createTestCourse({ instructorId: instructor.userId, status });
   const lesson = await createTestLesson({ courseId: course.courseId });
@@ -110,7 +110,7 @@ describe("POST /api/v1/quizzes", () => {
     expect(res.body.quiz.kind).toBe("practice");
   });
 
-  it("checks the lesson: someone else's (403), invisible (404), approved course (409)", async () => {
+  it("checks the lesson: someone else's (403), invisible (404), course under review (409)", async () => {
     const { instructor, questionIds } = await setUp();
     const { user: other } = await createTestUser({ role: "instructor" });
     const otherApproved = await createTestCourse({
@@ -125,6 +125,11 @@ describe("POST /api/v1/quizzes", () => {
       status: "approved",
     });
     const myApprovedLesson = await createTestLesson({ courseId: myApproved.courseId });
+    const myInReview = await createTestCourse({
+      instructorId: instructor.userId,
+      status: "pending_review",
+    });
+    const myInReviewLesson = await createTestLesson({ courseId: myInReview.courseId });
 
     const send = (lessonId: number) =>
       request(app)
@@ -134,7 +139,9 @@ describe("POST /api/v1/quizzes", () => {
 
     expect((await send(otherApprovedLesson.lessonId)).status).toBe(403);
     expect((await send(otherDraftLesson.lessonId)).status).toBe(404);
-    expect((await send(myApprovedLesson.lessonId)).status).toBe(409);
+    expect((await send(myInReviewLesson.lessonId)).status).toBe(409);
+    // A live lesson takes a new quiz
+    expect((await send(myApprovedLesson.lessonId)).status).toBe(201);
   });
 
   it("only uses questions I own (403) that exist (400)", async () => {
@@ -333,8 +340,20 @@ describe("PATCH /api/v1/quizzes/:quizId", () => {
     expect(res.status).toBe(403);
   });
 
-  it("returns 409 on an approved course, and once learners have attempted it", async () => {
-    const approved = await setUp("approved");
+  it("returns 409 on a course under review, and once learners have attempted it", async () => {
+    const live = await setUp("approved");
+    const liveQuiz = await createTestQuiz({
+      createdById: live.instructor.userId,
+      lessonId: live.lesson.lessonId,
+      questionIds: live.questionIds,
+    });
+    const onLive = await request(app)
+      .patch(`/api/v1/quizzes/${liveQuiz.quizId}`)
+      .set("Authorization", authHeader(live.instructor.userId))
+      .send({ title: "Changed" });
+    expect(onLive.status).toBe(200);
+
+    const approved = await setUp("pending_review");
     const approvedQuiz = await createTestQuiz({
       createdById: approved.instructor.userId,
       lessonId: approved.lesson.lessonId,

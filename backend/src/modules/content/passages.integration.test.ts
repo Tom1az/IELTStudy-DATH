@@ -94,18 +94,38 @@ describe("POST /api/v1/passages", () => {
     expect(byAdmin.body.passage.lessonId).toBeNull();
   });
 
-  it("refuses someone else's lesson (403), an approved course (409) and learners (403)", async () => {
+  it("refuses someone else's lesson (403), a course in review (409) and learners (403), and tells admins of a live edit", async () => {
     const { user: owner } = await createTestUser({ role: "instructor" });
     const { user: other } = await createTestUser({ role: "instructor" });
     const { user: learner } = await createTestUser();
-    const approved = await createTestCourse({ instructorId: owner.userId, status: "approved" });
-    const lesson = await createTestLesson({ courseId: approved.courseId });
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const inReview = await createTestCourse({
+      instructorId: owner.userId,
+      status: "pending_review",
+    });
+    const lesson = await createTestLesson({ courseId: inReview.courseId });
     const body = { lessonId: lesson.lessonId, type: "reading_text", content: "Text" };
+
+    // A live (approved) course can be edited: learners see it at once, and admins hear of it
+    const live = await createTestCourse({ instructorId: owner.userId, status: "approved" });
+    const liveLesson = await createTestLesson({ courseId: live.courseId });
+    for (let i = 0; i < 2; i++) {
+      const added = await request(app)
+        .post("/api/v1/passages")
+        .set("Authorization", authHeader(owner.userId))
+        .send({ ...body, lessonId: liveLesson.lessonId });
+      expect(added.status).toBe(201);
+    }
+    const notes = (await db.orm.public.Notifications.where({ userId: admin.userId }).all()).filter(
+      (n) => n.type === "course.live_edit",
+    );
+    expect(notes).toHaveLength(1); // two saves, one notification
+    expect(notes[0].link).toBe(`/admin/courses/${live.courseId}`);
 
     const byOther = await request(app)
       .post("/api/v1/passages")
       .set("Authorization", authHeader(other.userId))
-      .send(body);
+      .send({ ...body, lessonId: liveLesson.lessonId });
     expect(byOther.status).toBe(403);
 
     const locked = await request(app)
@@ -117,7 +137,7 @@ describe("POST /api/v1/passages", () => {
     const byLearner = await request(app)
       .post("/api/v1/passages")
       .set("Authorization", authHeader(learner.userId))
-      .send(body);
+      .send({ ...body, lessonId: liveLesson.lessonId });
     expect(byLearner.status).toBe(403);
   });
 });

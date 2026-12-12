@@ -385,7 +385,7 @@ describe("PATCH /api/v1/questions/:questionId", () => {
     expect(res.status).toBe(409);
   });
 
-  it("returns 409 while an approved course's quiz uses it, but not a draft course's", async () => {
+  it("returns 409 while a quiz in a course under review uses it, but not a draft or live course's", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
     const question = await createTestQuestion({ createdById: instructor.userId });
     const draft = await createTestCourse({ instructorId: instructor.userId });
@@ -418,7 +418,23 @@ describe("PATCH /api/v1/questions/:questionId", () => {
       .patch(`/api/v1/questions/${question.questionId}`)
       .set("Authorization", asInstructor)
       .send({ questionText: "Changed while approved" });
-    expect(whileApproved.status).toBe(409);
+    expect(whileApproved.status).toBe(200);
+
+    const inReview = await createTestCourse({
+      instructorId: instructor.userId,
+      status: "pending_review",
+    });
+    const reviewedLesson = await createTestLesson({ courseId: inReview.courseId });
+    await createTestQuiz({
+      createdById: instructor.userId,
+      lessonId: reviewedLesson.lessonId,
+      questionIds: [question.questionId],
+    });
+    const whileInReview = await request(app)
+      .patch(`/api/v1/questions/${question.questionId}`)
+      .set("Authorization", asInstructor)
+      .send({ questionText: "Changed while in review" });
+    expect(whileInReview.status).toBe(409);
   });
 });
 

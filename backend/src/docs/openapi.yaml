@@ -14,9 +14,12 @@ info:
     they review and archive courses and edit passages, questions and quizzes, but they don't edit or submit an instructor's course or lessons.
 
     **Locked content.** Content inside a course (lessons, passages, quizzes, and the questions those quizzes use)
-    can only change while the course is `draft` or `rejected`. To change an approved course, the owner withdraws it first.
-    Questions learners have answered and quizzes they have attempted can't be edited or deleted at all, so past grades
-    and the response logs that BKT learns from stay consistent. Both rules return 409.
+    can change while the course is `draft`, `rejected` or `approved` (live). Edits to a live course reach learners at
+    once, and admins get a `course.live_edit` notification (at most one per course an hour). Content is locked while an
+    admin reviews it (a `pending_review` course, or a new lesson in a live course waiting for review) and once the course
+    is archived; a live lesson can't be deleted. Questions learners have answered and quizzes they have attempted can't
+    be edited or deleted at all, so past grades and the response logs that BKT learns from stay consistent. All of
+    these return 409.
 
     **Health.** `GET /health` (outside `/api/v1`, no token) answers `{ status, database, uptimeSeconds, version }`,
     503 when the database is unreachable. Hosts use it as their health check.
@@ -2307,7 +2310,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example:
-            error: { message: Only draft or rejected courses can be edited }
+            error: { message: "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it" }
     TooManyRequests:
       description: Too many attempts from this address; try again later
       content:
@@ -3880,7 +3883,8 @@ components:
             `attempt.feedback` and `attempt.time_up` (to the learner: an attempt the time limit closed and graded),
             `lesson.approved` and `lesson.rejected` (to the instructor, for a lesson added to an approved course),
             `comment.reply` (to the parent comment's author and everyone who replied in the thread before), `comment.new` (to the course's instructor, for a
-            new top-level comment on one of their lessons), `report.handled` (to the reporter).
+            new top-level comment on one of their lessons), `course.live_edit` (to admins, when an instructor edits a live
+            course), `report.handled` (to the reporter).
         title: { type: string }
         body: { type: [string, "null"] }
         link:

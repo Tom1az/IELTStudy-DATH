@@ -9,6 +9,7 @@ import { buildLessonDetail, buildLessons, toProgress } from "../courses/course-v
 import {
   assertCourseOwner,
   assertEditable,
+  noteLiveEdit,
   findVisibleCourse,
   findVisibleLesson,
   isCourseOwner,
@@ -169,6 +170,8 @@ const updateLesson = async (req: Request, res: Response) => {
     return row;
   });
 
+  await noteLiveEdit(course, req.user!, `the lesson "${updated.title}"`, lesson);
+
   return res.status(200).json({
     lesson: await buildLessonDetail(updated, req.user!),
     message: "Lesson updated",
@@ -181,6 +184,13 @@ const deleteLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
   assertCourseOwner(course, req.user!);
   assertEditable(course, lesson);
+  // Learners of a live course may be in the middle of it: edit it instead, or withdraw the course
+  if (course.status === "approved" && lesson.status === "published") {
+    throw httpError(
+      409,
+      "A live lesson can't be deleted. Edit it, or withdraw the course to draft",
+    );
+  }
 
   const quizzes = await orm.Quizzes.where({ lessonId: lesson.lessonId }).select("quizId").all();
   if (quizzes.length > 0) {

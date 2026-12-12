@@ -51,12 +51,23 @@ export interface QuestionInput {
   skills: SkillWeightInput[];
 }
 
-/** Content can only change while the course is a draft or was rejected (API rule, 409 otherwise). */
-export const isEditable = (course: BackendCourse) => course.status === "draft" || course.status === "rejected";
+/**
+ * Content can change while the course is a draft, was rejected, or is live (approved): edits to a
+ * live course reach learners at once, and admins are told. Locked while an admin reviews the
+ * course and once it is archived (API rule, 409 otherwise).
+ */
+export const isEditable = (course: BackendCourse) => course.status === "draft" || course.status === "rejected" || course.status === "approved";
 
-/** A lesson can change while its course can, or while it is a draft (or rejected) lesson added to an approved course. */
+/** Only a draft (or a rejected course) can be sent for review. */
+export const canSubmit = (course: BackendCourse) => course.status === "draft" || course.status === "rejected";
+
+/** A lesson can change while its course can, except while it waits for an admin's review. */
 export const isLessonEditable = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
-  isEditable(course) || (course.status === "approved" && (lesson.status === "draft" || lesson.status === "rejected"));
+  isEditable(course) && lesson.status !== "pending_review";
+
+/** A lesson learners already see: edits reach them at once, and it can't be deleted. */
+export const isLiveLesson = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
+  course.status === "approved" && (lesson.status ?? "published") === "published";
 
 async function loadCategories(): Promise<SkillCategories> {
   const res = await backendRequest<{ skills: BackendSkill[] }>("GET", "/skills");
@@ -232,6 +243,19 @@ export const instructorApi = {
       await backendRequest("POST", "/quizzes", { kind: "lesson", lessonId: lesson.lessonId, title: `${lesson.title} check`, timeLimitSeconds: null, questionIds: [question.questionId] });
     }
     return question;
+  },
+
+  /**
+   * Questions from the bank added to a lesson's quiz, after the ones it has; with no quiz yet,
+   * they make the lesson's quiz.
+   */
+  async addBankQuestions(lesson: { lessonId: number; title: string }, quiz: BackendQuiz | null, questionIds: number[]) {
+    if (quiz) {
+      const ids = await currentQuestionIds(quiz.quizId);
+      await backendRequest("PATCH", `/quizzes/${quiz.quizId}`, { questionIds: [...ids, ...questionIds.filter((id) => !ids.includes(id))] });
+    } else {
+      await backendRequest("POST", "/quizzes", { kind: "lesson", lessonId: lesson.lessonId, title: `${lesson.title} check`, timeLimitSeconds: null, questionIds });
+    }
   },
 
   /** A lesson's quiz made in one go, from questions already created (the add-lesson form). */

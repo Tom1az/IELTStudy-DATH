@@ -74,7 +74,7 @@ describe("lessons added to an approved course", () => {
       (await request(app).get(`/api/v1/lessons/${draftId}`).set(as(admin.userId))).status,
     ).toBe(200);
 
-    // The draft takes a passage and a quiz; the live lesson stays locked
+    // The draft takes a passage and a quiz; the live lesson can be edited too
     const passage = await request(app).post("/api/v1/passages").set(as(instructor.userId)).send({
       lessonId: draftId,
       type: "reading_text",
@@ -98,7 +98,7 @@ describe("lessons added to an approved course", () => {
       .patch(`/api/v1/lessons/${live.lessonId}`)
       .set(as(instructor.userId))
       .send({ title: "Changed" });
-    expect(lockedEdit.status).toBe(409);
+    expect(lockedEdit.status).toBe(200);
 
     // Submitted: locked for the owner, in the admin's queue
     const submitted = await request(app)

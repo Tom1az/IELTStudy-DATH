@@ -3,7 +3,12 @@ import type { Request, Response } from "express";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";
-import { assertEditable, findVisibleLesson, isCourseOwner } from "../courses/courses.service.ts";
+import {
+  assertEditable,
+  findVisibleLesson,
+  isCourseOwner,
+  noteLiveEdit,
+} from "../courses/courses.service.ts";
 import { buildQuiz } from "./quiz-views.ts";
 import {
   assertCanUseQuestions,
@@ -37,6 +42,7 @@ const createQuiz = async (req: Request, res: Response) => {
     questionIds: number[];
   } = req.value!.body;
 
+  let live: Awaited<ReturnType<typeof findVisibleLesson>> | null = null;
   if (kind === "diagnostic") {
     // One placement test for the whole platform, written by an admin. It belongs to no lesson.
     if (user.role !== "admin") {
@@ -59,6 +65,7 @@ const createQuiz = async (req: Request, res: Response) => {
       throw httpError(403, "You can only add quizzes to your own lessons");
     }
     assertEditable(course, lesson);
+    live = { course, lesson };
   }
 
   await assertCanUseQuestions(questionIds, user);
@@ -86,6 +93,9 @@ const createQuiz = async (req: Request, res: Response) => {
     }
     throw err;
   }
+
+  if (live)
+    await noteLiveEdit(live.course, user, `a new quiz in "${live.lesson.title}"`, live.lesson);
 
   return res.status(201).json({
     quiz: await buildQuiz(quiz, "author"),
@@ -146,6 +156,8 @@ const updateQuiz = async (req: Request, res: Response) => {
     return row;
   });
 
+  if (course && lesson) await noteLiveEdit(course, user, `the quiz "${updated.title}"`, lesson);
+
   return res.status(200).json({
     quiz: await buildQuiz(updated, "author"),
     message: "Quiz updated",
@@ -158,6 +170,8 @@ const deleteQuiz = async (req: Request, res: Response) => {
   await assertQuizEditable(quiz, course, lesson);
 
   await orm.Quizzes.where({ quizId: quiz.quizId }).delete();
+  if (course && lesson)
+    await noteLiveEdit(course, req.user!, `the quiz "${quiz.title}" removed`, lesson);
 
   return res.status(200).json({ message: "Quiz deleted" });
 };

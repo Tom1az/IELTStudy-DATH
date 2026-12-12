@@ -5,6 +5,8 @@ import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";
 import { httpError } from "../../shared/http-error.ts";
 import type { PublicUser } from "../../shared/public-user.ts";
+import { varchar } from "../../shared/db-types.ts";
+import { notify } from "../community/notifications.service.ts";
 
 const Courses = db.orm.public.Courses;
 const Lessons = db.orm.public.Lessons;
@@ -49,9 +51,6 @@ export const EDITABLE_STATUSES: CourseStatus[] = ["draft", "rejected"];
 // A lesson's own review state (schema.prisma, LessonStatus). Only lessons added to an approved
 // course use it: they are drafts until an admin approves them.
 export type LessonStatus = "published" | "draft" | "pending_review" | "rejected";
-
-// The statuses in which a lesson of an approved course can still be edited by its owner
-export const LESSON_DRAFT_STATUSES: LessonStatus[] = ["draft", "rejected"];
 
 // Learners and guests see published lessons only; the owner and admins see every lesson
 export const canSeeLesson = (
@@ -108,20 +107,57 @@ export const assertCourseOwner = (course: CourseRow, user: PublicUser) => {
   }
 };
 
-// Locked content: an approved course must be withdrawn to draft before it can change. The one
-// exception is a lesson added to the approved course that is still a draft (or was rejected):
-// pass that lesson, and its content can change until it is submitted for review.
+// Who may change content, and when (docs/ERD.md, "Locked content"): a course can be edited while
+// it is a draft, was rejected, or is live (approved). Edits to a live course reach learners at
+// once, and its admins hear about them (noteLiveEdit). Content is locked while an admin reviews it
+// (a course in pending_review, or a lesson added to a live course that waits for review) and once
+// the course is archived. Learners' history has its own locks: answered questions and attempted
+// quizzes never change (questions.service, quizzes.service), and a live lesson can't be deleted.
 export const assertEditable = (course: CourseRow, lesson?: { status: LessonStatus }) => {
   if (EDITABLE_STATUSES.includes(course.status)) return;
-  if (course.status === "approved" && lesson && LESSON_DRAFT_STATUSES.includes(lesson.status)) {
-    return;
-  }
+  if (course.status === "approved" && lesson?.status !== "pending_review") return;
   throw httpError(
     409,
-    course.status === "approved" && lesson
-      ? "This lesson is live or waiting for review, so it is locked. Add a new lesson, or withdraw the course to draft"
-      : "Only draft or rejected courses can be edited",
+    course.status === "approved"
+      ? "This lesson is waiting for an admin's review, so it is locked. Withdraw it to edit it"
+      : course.status === "pending_review"
+        ? "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it"
+        : "An archived course can't be edited",
   );
+};
+
+// After an edit to a live course (or a live lesson in it): tell the admins, so they can look at
+// it. At most one notification per course per admin an hour, however many saves there are.
+// A lesson that learners can't see yet (a new one waiting for review) isn't a live edit.
+export const noteLiveEdit = async (
+  course: CourseRow,
+  editor: PublicUser,
+  what: string,
+  lesson?: { status: LessonStatus },
+) => {
+  if (course.status !== "approved" || (lesson && lesson.status !== "published")) return;
+  try {
+    const link = varchar<1024>(`/admin/courses/${course.courseId}`);
+    const since = Temporal.Now.instant().subtract({ hours: 1 });
+    const admins = await db.orm.public.Users.where({ role: "admin", isActive: true })
+      .select("userId")
+      .all();
+    for (const { userId } of admins) {
+      const recent = await db.orm.public.Notifications.where((n) =>
+        and(n.userId.eq(userId), n.link.eq(link), n.createdAt.gte(since)),
+      ).first();
+      if (recent) continue;
+      await notify(db.orm.public, userId, {
+        type: "course.live_edit",
+        title: `${editor.fullName} edited the live course "${course.title}"`,
+        body: `Changed: ${what}. Learners already see it.`,
+        link,
+      });
+    }
+  } catch (err) {
+    // The edit itself is saved; a missed notification mustn't fail it
+    console.warn("Could not notify admins of a live edit:", err);
+  }
 };
 
 export const isEnrolled = async (userId: number, courseId: number) => {

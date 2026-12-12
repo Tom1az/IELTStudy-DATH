@@ -19,6 +19,7 @@ export type NotificationType =
   | "comment.new"
   | "lesson.approved"
   | "lesson.rejected"
+  | "course.live_edit"
   | "report.handled";
 
 export type NotificationInput = {

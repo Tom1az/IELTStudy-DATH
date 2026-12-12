@@ -277,14 +277,14 @@ Notes:
 - **Course status transitions** (settled by the Phase 2 API contract):
   - The owner submits: `draft` or `rejected` → `pending_review`. The course needs at least one core lesson.
   - An admin reviews: `pending_review` → `approved` (feedback optional) or `rejected` (feedback required).
-  - The owner withdraws: `pending_review` or `approved` → `draft`, to edit an approved course. Enrolments stay.
+  - The owner withdraws: `pending_review` or `approved` → `draft` (e.g. to take a course out of the catalog). Enrolments stay.
   - The owner or an admin archives: any status → `archived`.
   - Submitting sets `submitted_at`; reviewing sets `reviewed_at` and `reviewed_by_id`.
 - **Content edit rights** (settled by the Phase 2 API contract): only the course's instructor edits a course and its lessons; admins review and archive courses but don't edit them. Passages, questions and quizzes are edited by their creator (`created_by_id`) or an admin. A quiz's answers are shown to its creator, the instructor who owns its course, and admins; everyone else gets the learner view.
 - **Practice quizzes need a lesson** (API). The database only requires a lesson for `lesson` quizzes, but the API also requires one for `practice` quizzes, so they follow the lesson's access rule (enrolled learners, approved course) and are locked with the course.
 - **Deleting a course** (API): only a `draft` that no learner has enrolled in. The schema doesn't record whether a draft was approved before, and enrolments are the learner history this rule protects.
 - **Enrolment completion:** `enrollments.completed_at` is set when every core lesson of the course is completed, and cleared if a core lesson goes back to `in_progress`.
-- **Locked content.** Content inside a course (lessons, passages, quizzes, and the questions those quizzes use) changes only while the course is `draft` or `rejected`, or, in an approved course, while the lesson itself is `draft` or `rejected` (a new lesson not yet live). Questions with responses and quizzes with attempts can't be edited or deleted.
+- **Locked content.** Content inside a course (lessons, passages, quizzes, and the questions those quizzes use) changes while the course is `draft`, `rejected` or `approved`. Edits to a live (approved) course reach learners at once, and admins are notified (`course.live_edit`, at most once per course an hour). Content is locked while an admin reviews it (a `pending_review` course, or a lesson in `pending_review`) and once the course is `archived`. A live lesson can't be deleted. Questions with responses and quizzes with attempts can't be edited or deleted.
 - **Learners see approved courses only.**
 - **One completed diagnostic per learner** (cross-table, so app-level).
 - **`answer_key` stays server-side.** Never send it to learners before they submit.

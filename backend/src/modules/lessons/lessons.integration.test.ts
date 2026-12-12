@@ -134,17 +134,34 @@ describe("PATCH /api/v1/lessons/:lessonId", () => {
     ]);
   });
 
-  it("returns 409 when the course is approved", async () => {
+  it("edits a live lesson, refuses one in a course under review, and never deletes a live one", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
-    const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
-    const lesson = await createTestLesson({ courseId: course.courseId });
+    const live = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
+    const liveLesson = await createTestLesson({ courseId: live.courseId });
+    const asInstructor = authHeader(instructor.userId);
 
-    const res = await request(app)
-      .patch(`/api/v1/lessons/${lesson.lessonId}`)
-      .set("Authorization", authHeader(instructor.userId))
+    const edited = await request(app)
+      .patch(`/api/v1/lessons/${liveLesson.lessonId}`)
+      .set("Authorization", asInstructor)
+      .send({ title: "Clearer title" });
+    expect(edited.status).toBe(200);
+    expect(edited.body.lesson.title).toBe("Clearer title");
+
+    const deleted = await request(app)
+      .delete(`/api/v1/lessons/${liveLesson.lessonId}`)
+      .set("Authorization", asInstructor);
+    expect(deleted.status).toBe(409);
+
+    const inReview = await createTestCourse({
+      instructorId: instructor.userId,
+      status: "pending_review",
+    });
+    const reviewed = await createTestLesson({ courseId: inReview.courseId });
+    const locked = await request(app)
+      .patch(`/api/v1/lessons/${reviewed.lessonId}`)
+      .set("Authorization", asInstructor)
       .send({ title: "Sneaky edit" });
-
-    expect(res.status).toBe(409);
+    expect(locked.status).toBe(409);
   });
 });
 

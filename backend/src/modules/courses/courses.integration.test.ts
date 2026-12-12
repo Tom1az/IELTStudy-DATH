@@ -117,12 +117,13 @@ describe("course review flow", () => {
     const row = await db.orm.public.Courses.first({ courseId });
     expect(row!.reviewedById).toBe(admin.userId);
 
-    // Approved courses are locked until withdrawn
+    // A live course can still be edited: learners see the change at once
     const editApproved = await request(app)
       .patch(`/api/v1/courses/${courseId}`)
       .set("Authorization", asInstructor)
       .send({ title: "Another title" });
-    expect(editApproved.status).toBe(409);
+    expect(editApproved.status).toBe(200);
+    expect(editApproved.body.course).toMatchObject({ title: "Another title", status: "approved" });
 
     const withdrawn = await request(app)
       .post(`/api/v1/courses/${courseId}/withdraw`)

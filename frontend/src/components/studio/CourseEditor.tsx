@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Archive, ArrowDown, ArrowUp, Eye, Pencil, Plus, Send, Trash2, Undo2, ChevronLeft } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Eye, Library, Pencil, Plus, Send, Trash2, Undo2, ChevronLeft } from "lucide-react";
 import { ApiError, instructorApi } from "@/lib/api";
-import { isEditable, isLessonEditable } from "@/lib/api/instructor";
-import type { BackendCourse, BackendCourseLevel, BackendLesson } from "@/lib/api/backend-types";
+import { canSubmit, isEditable, isLessonEditable, isLiveLesson } from "@/lib/api/instructor";
+import type { BackendCourse, BackendCourseLevel, BackendLesson, BackendQuestion } from "@/lib/api/backend-types";
 import { buildSyllabus, toCourse } from "@/lib/api/mappers";
 import { useAsync } from "@/lib/hooks";
 import { SKILL_META } from "@/lib/format";
@@ -17,6 +17,7 @@ import { LessonStatusPill } from "@/components/studio/LessonStatusPill";
 import { SkillPicker } from "@/components/studio/SkillPicker";
 import { PassageForm, type PassageDraft } from "@/components/studio/PassageForm";
 import { QuestionForm, checkQuestion } from "@/components/studio/QuestionForm";
+import { QuestionPicker } from "@/components/studio/QuestionPicker";
 import type { QuestionInput } from "@/lib/api/instructor";
 
 type Tab = "lessons" | "details";
@@ -48,6 +49,9 @@ function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendC
   const [pending, setPending] = useState("");
   const [passages, setPassages] = useState<(PassageDraft & { key: number })[]>([]);
   const [questions, setQuestions] = useState<QuestionInput[]>([]);
+  // Questions already in the bank, reused in this lesson's quiz after the new ones
+  const [bankQuestions, setBankQuestions] = useState<BackendQuestion[]>([]);
+  const [picking, setPicking] = useState(false);
   const [passageForm, setPassageForm] = useState<number | "new" | null>(null);
   const [questionForm, setQuestionForm] = useState<number | "new" | null>(null);
   const [nextKey, setNextKey] = useState(-1);
@@ -91,13 +95,14 @@ function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendC
         const saved = await instructorApi.createPassage({ lessonId, type: p.type, title: p.title || null, content: p.content || null, mediaPath });
         ids.set(p.key, saved.passageId);
       }
-      if (questions.length > 0) {
+      if (questions.length > 0 || bankQuestions.length > 0) {
         const questionIds: number[] = [];
         for (const [i, q] of questions.entries()) {
           setPending(`Saving question ${i + 1} of ${questions.length}…`);
           const passageId = q.passageId === null ? null : ids.get(q.passageId) ?? null;
           questionIds.push((await instructorApi.createQuestion({ ...q, passageId })).questionId);
         }
+        questionIds.push(...bankQuestions.map((q) => q.questionId));
         await instructorApi.createLessonQuiz(lessonId, `${f.title.trim()} check`, questionIds);
       }
       toast(course.status === "approved" ? "Draft lesson created. Submit it for review when it's ready." : "Lesson created.");
@@ -159,9 +164,12 @@ function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendC
         <section className="mt-6" aria-labelledby="new-questions-h">
           <div className="flex items-center justify-between gap-2">
             <h3 id="new-questions-h" className="text-base font-extrabold">Quiz questions <span className="text-sm font-normal text-ink-muted">(optional)</span></h3>
-            <button type="button" className="btn-outline btn-sm" onClick={() => setQuestionForm("new")} disabled={!!pending}><Plus className="h-3.5 w-3.5" /> Add question</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-outline btn-sm" onClick={() => setPicking(true)} disabled={!!pending}><Library className="h-3.5 w-3.5" /> From the bank</button>
+              <button type="button" className="btn-outline btn-sm" onClick={() => setQuestionForm("new")} disabled={!!pending}><Plus className="h-3.5 w-3.5" /> Add question</button>
+            </div>
           </div>
-          {questions.length === 0 ? <p className="mt-2 text-sm text-ink-muted">The questions become the lesson&apos;s quiz. You can also add them later.</p> : (
+          {questions.length === 0 && bankQuestions.length === 0 ? <p className="mt-2 text-sm text-ink-muted">Write new questions or reuse ones from your question bank: together they become the lesson&apos;s quiz. You can also add them later.</p> : (
             <ol className="mt-2 divide-y divide-line rounded-xl border border-line">
               {questions.map((q, i) => (
                 <li key={i} className="flex items-center gap-3 px-4 py-2.5">
@@ -174,12 +182,26 @@ function AddLessonModal({ course, lessons, onClose, onDone }: { course: BackendC
                   <button type="button" className="rounded p-1.5 text-ink-muted hover:text-danger" onClick={() => setQuestions(questions.filter((_, j) => j !== i))} disabled={!!pending} aria-label={`Remove question ${i + 1}`}><Trash2 className="h-4 w-4" /></button>
                 </li>
               ))}
+              {bankQuestions.map((q, i) => (
+                <li key={`bank-${q.questionId}`} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="w-5 text-sm font-bold">{questions.length + i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm">{q.questionText}</p>
+                    <p className="truncate text-xs text-ink-muted">From the bank · {QUESTION_TYPE[q.questionType]}</p>
+                  </div>
+                  <button type="button" className="rounded p-1.5 text-ink-muted hover:text-danger" onClick={() => setBankQuestions(bankQuestions.filter((x) => x.questionId !== q.questionId))} disabled={!!pending} aria-label={`Remove question ${questions.length + i + 1}`}><Trash2 className="h-4 w-4" /></button>
+                </li>
+              ))}
             </ol>
           )}
         </section>
       </Modal>
       {passageForm !== null && (
         <PassageForm draft={passageForm === "new" ? null : passages.find((p) => p.key === passageForm) ?? null} onClose={() => setPassageForm(null)} onDraft={savePassage} />
+      )}
+      {picking && (
+        <QuestionPicker exclude={bankQuestions.map((q) => q.questionId)} onClose={() => setPicking(false)}
+          onPick={(picked) => { setBankQuestions([...bankQuestions, ...picked]); setPicking(false); }} />
       )}
       {questionForm !== null && (
         <QuestionForm question={questionForm === "new" ? null : questions[questionForm]} passages={passageOptions} saveLabel="Done" onClose={() => setQuestionForm(null)} onSave={saveQuestion} />
@@ -225,8 +247,8 @@ function DetailsForm({ course, onSaved }: { course: BackendCourse; onSaved: () =
   );
 }
 
-function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, editable, lessonEditable, busy }: {
-  lesson: BackendLesson; label: string; canMoveUp: boolean; canMoveDown: boolean; onMove: (dir: -1 | 1) => void; onDelete: () => void; editable: boolean; lessonEditable: boolean; busy: boolean;
+function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, editable, lessonEditable, canDelete, busy }: {
+  lesson: BackendLesson; label: string; canMoveUp: boolean; canMoveDown: boolean; onMove: (dir: -1 | 1) => void; onDelete: () => void; editable: boolean; lessonEditable: boolean; canDelete: boolean; busy: boolean;
 }) {
   return (
     <li className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center">
@@ -243,7 +265,7 @@ function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, ed
           </>
         )}
         <Link href={`/instructor/lessons/${lesson.lessonId}`} className="btn-outline btn-sm"><Pencil className="h-3.5 w-3.5" /> {lessonEditable ? "Edit" : "Open"}</Link>
-        {lessonEditable && <button className="rounded-lg p-2 text-ink-muted hover:bg-line/50 hover:text-danger" onClick={onDelete} aria-label="Delete lesson"><Trash2 className="h-4 w-4" /></button>}
+        {canDelete && <button className="rounded-lg p-2 text-ink-muted hover:bg-line/50 hover:text-danger" onClick={onDelete} aria-label="Delete lesson"><Trash2 className="h-4 w-4" /></button>}
       </div>
     </li>
   );
@@ -264,8 +286,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
   const { course, lessons, categories } = data;
   const editable = isEditable(course);
-  // A live course takes new lessons, which an admin reviews one by one
-  const canAddLessons = editable || course.status === "approved";
+  // New lessons in a live course are reviewed by an admin one by one
+  const canAddLessons = editable;
   const sections = buildSyllabus(lessons, categories);
   const remedial = lessons.filter((l) => l.kind === "remedial");
 
@@ -292,14 +314,14 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/courses/${course.courseId}`} className="btn-outline"><Eye className="h-4 w-4" /> View as learner</Link>
-          {editable && (
+          {canSubmit(course) && (
             <button className="btn-primary" disabled={!!busy} onClick={() => act("submit", () => instructorApi.changeStatus(course.courseId, "submit"), "Submitted for review. An admin will check it.")}>
               <Send className="h-4 w-4" /> Submit for review
             </button>
           )}
           {(course.status === "pending_review" || course.status === "approved") && (
-            <button className="btn-outline" disabled={!!busy} onClick={() => act("withdraw", () => instructorApi.changeStatus(course.courseId, "withdraw"), "Course is a draft again. You can edit it now.")}>
-              <Undo2 className="h-4 w-4" /> Withdraw to edit
+            <button className="btn-outline" disabled={!!busy} onClick={() => act("withdraw", () => instructorApi.changeStatus(course.courseId, "withdraw"), course.status === "approved" ? "Course is a draft again and has left the catalog." : "Course is a draft again. You can edit it now.")}>
+              <Undo2 className="h-4 w-4" /> {course.status === "approved" ? "Withdraw to draft" : "Withdraw to edit"}
             </button>
           )}
           {course.status !== "archived" && <button className="btn-ghost" disabled={!!busy} onClick={() => setConfirm("archive")}><Archive className="h-4 w-4" /> Archive</button>}
@@ -309,11 +331,12 @@ export function CourseEditor({ courseId }: { courseId: string }) {
 
       {course.status === "rejected" && course.reviewFeedback && <Alert tone="error" className="mt-4"><strong>Changes requested:</strong> {course.reviewFeedback}</Alert>}
       {course.status === "approved" && course.reviewFeedback && <Alert tone="success" className="mt-4"><strong>Reviewer note:</strong> {course.reviewFeedback}</Alert>}
-      {!editable && course.status !== "archived" && (
+      {course.status === "pending_review" && (
+        <Alert tone="info" className="mt-4">This course is waiting for review, so its content is locked. Withdraw it to draft to make changes, then submit it again.</Alert>
+      )}
+      {course.status === "approved" && (
         <Alert tone="info" className="mt-4">
-          {course.status === "pending_review"
-            ? "This course is waiting for review, so its content is locked. Withdraw it to draft to make changes, then submit it again."
-            : "This course is live, so its published lessons are locked. You can still add new lessons with their recordings, videos and quizzes: each one goes to an admin for review. To change a live lesson, withdraw the course to draft."}
+          This course is live. Changes to its details and lessons reach learners as soon as you save, and admins are told so they can check them. New lessons go to an admin for review before learners see them. Questions learners have answered and quizzes they have taken stay as they are.
         </Alert>
       )}
 
@@ -331,7 +354,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
                 </div>
                 <ul className="divide-y divide-line">
                   {section.entries.map((entry, i) => (
-                    <LessonRow key={entry.lesson.lessonId} lesson={entry.lesson} label={String(entry.order)} editable={editable} lessonEditable={isLessonEditable(course, entry.lesson)} busy={!!busy}
+                    <LessonRow key={entry.lesson.lessonId} lesson={entry.lesson} label={String(entry.order)} editable={editable} lessonEditable={isLessonEditable(course, entry.lesson)} canDelete={isLessonEditable(course, entry.lesson) && !isLiveLesson(course, entry.lesson)} busy={!!busy}
                       canMoveUp={i > 0} canMoveDown={i < section.entries.length - 1}
                       // Moving swaps the position with the neighbour in the same skill section
                       onMove={(dir) => act("move", () => instructorApi.swapOrder(entry.lesson, section.entries[i + dir].lesson), "Order updated.")}
@@ -346,7 +369,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
               </div>
               {remedial.length === 0 ? <p className="px-4 py-5 text-sm text-ink-muted">No remedial lessons yet.</p> : (
                 <ul className="divide-y divide-line">
-                  {remedial.map((l) => <LessonRow key={l.lessonId} lesson={l} label="R" editable={editable} lessonEditable={isLessonEditable(course, l)} busy={!!busy} canMoveUp={false} canMoveDown={false} onMove={() => {}} onDelete={() => setDeleting(l)} />)}
+                  {remedial.map((l) => <LessonRow key={l.lessonId} lesson={l} label="R" editable={editable} lessonEditable={isLessonEditable(course, l)} canDelete={isLessonEditable(course, l) && !isLiveLesson(course, l)} busy={!!busy} canMoveUp={false} canMoveDown={false} onMove={() => {}} onDelete={() => setDeleting(l)} />)}
                 </ul>
               )}
             </section>
