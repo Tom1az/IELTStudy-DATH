@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LayoutDashboard, LogOut, Menu, Settings, Shield, User as UserIcon, X } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
+import { ArrowLeft, ChevronDown, Eye, LayoutDashboard, LogOut, Menu, Settings, User as UserIcon, X } from "lucide-react";
+import { homeFor, useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui";
+import { NotificationBell } from "@/components/community/NotificationBell";
 import { cx } from "@/lib/format";
 import { Logo } from "./Logo";
 
@@ -33,6 +34,9 @@ export function SiteHeader() {
   const active = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const doLogout = () => { logout(); router.push("/"); };
 
+  // Instructors and admins only preview the learner site: a slim bar that takes them back
+  if (user && user.role !== "learner") return <StaffPreviewBar role={user.role} name={user.name} />;
+
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-ivory/95 backdrop-blur">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Skip to content</a>
@@ -44,8 +48,6 @@ export function SiteHeader() {
               {n.label}
             </Link>
           ))}
-          {user?.role === "instructor" && <Link href="/instructor" className="text-[15px] text-ink hover:text-brand">Studio</Link>}
-          {user?.role === "admin" && <Link href="/admin" className="text-[15px] text-ink hover:text-brand">Admin</Link>}
         </nav>
 
         <div className="ml-auto flex items-center gap-3">
@@ -56,6 +58,7 @@ export function SiteHeader() {
             </>
           ) : (
             <>
+              <NotificationBell />
               <div className="relative" ref={menuRef}>
                 <button className="flex items-center gap-1 rounded-full" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu} aria-label="Account menu">
                   <Avatar name={user.name} size={40} />
@@ -69,8 +72,6 @@ export function SiteHeader() {
                     </div>
                     {user.role === "learner" && <MenuLink href="/my-learning" icon={<LayoutDashboard className="h-4 w-4" />}>My learning</MenuLink>}
                     {user.role === "learner" && <MenuLink href="/mastery" icon={<Settings className="h-4 w-4" />}>Skill mastery map</MenuLink>}
-                    {user.role === "instructor" && <MenuLink href="/instructor" icon={<LayoutDashboard className="h-4 w-4" />}>Instructor studio</MenuLink>}
-                    {user.role === "admin" && <MenuLink href="/admin" icon={<Shield className="h-4 w-4" />}>Admin panel</MenuLink>}
                     <MenuLink href="/profile" icon={<UserIcon className="h-4 w-4" />}>Profile & settings</MenuLink>
                     <button role="menuitem" onClick={doLogout} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-ink hover:bg-ivory">
                       <LogOut className="h-4 w-4" /> Log out
@@ -90,8 +91,6 @@ export function SiteHeader() {
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={cx("block rounded-lg px-3 py-3 text-base", active(n.href) ? "font-semibold text-brand" : "text-ink")}>{n.label}</Link>
           ))}
-          {user?.role === "instructor" && <Link href="/instructor" className="block rounded-lg px-3 py-3 text-ink">Instructor studio</Link>}
-          {user?.role === "admin" && <Link href="/admin" className="block rounded-lg px-3 py-3 text-ink">Admin panel</Link>}
           {!user && (
             <div className="mt-2 flex gap-2 px-3">
               <Link href="/login" className="btn-outline flex-1">Log in</Link>
@@ -100,6 +99,24 @@ export function SiteHeader() {
           )}
         </nav>
       )}
+    </header>
+  );
+}
+
+/** The header instructors and admins see on learner pages: no learner menu, one way back. */
+function StaffPreviewBar({ role, name }: { role: "instructor" | "admin"; name: string }) {
+  const home = homeFor(role);
+  const panel = role === "admin" ? "Admin panel" : "Instructor studio";
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+      <div className="container flex h-[60px] items-center gap-4">
+        <Logo href={home} />
+        <span className="hidden items-center gap-1.5 rounded-full bg-vanilla px-3 py-1 text-xs font-bold text-ink sm:inline-flex"><Eye className="h-3.5 w-3.5" aria-hidden /> Learner site preview</span>
+        <div className="ml-auto flex items-center gap-3">
+          <Link href={home} className="btn-primary btn-sm"><ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back to {panel}</Link>
+          <Link href={`${home}/account`} aria-label="Your account" className="rounded-full transition-opacity hover:opacity-80"><Avatar name={name} size={34} /></Link>
+        </div>
+      </div>
     </header>
   );
 }

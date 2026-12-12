@@ -2,3 +2,6 @@ node_modules
 .env
 .env.*
 *.test.ts
+ml
+.venv
+media-gen

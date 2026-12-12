@@ -18,3 +18,13 @@ CLAUDE.md
 docs/CLAUDE_CODE_GUIDE.md
 .mcp.json
 graphify-out/
+
+# Course brief: lists every student's name, ID and email, so it stays out of the repository
+proposal_VI.pdf
+
+# Downloaded data sets (EdNet is about 780,000 files); see backend/ml/README.md
+backend/ml/data/
+__pycache__/
+
+# Uploads kept on this machine in local development without Supabase
+backend/uploads/

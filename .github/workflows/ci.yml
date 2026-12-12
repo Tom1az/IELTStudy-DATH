@@ -29,6 +29,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ieltstudy_test
+      BLANK_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ieltstudy_blank
     defaults:
       run:
         working-directory: backend
@@ -42,62 +43,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
-
-  advanced:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: ieltstudy_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ieltstudy_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            advanced/package-lock.json
-      # The two services share one database, so their copies of the contract must match
-      - name: Check the Prisma contract copies match
+      # Every migration must apply to an empty database, and the seed must run on the result
+      - name: Migrate a blank database and seed it
         run: |
-          node -e '
-            const { readFileSync } = require("node:fs");
-            const { isDeepStrictEqual } = require("node:util");
-            const read = (dir) => JSON.parse(readFileSync(`${dir}/src/prisma/schema.json`, "utf8"));
-            if (!isDeepStrictEqual(read("backend"), read("advanced"))) {
-              console.error("advanced/src/prisma/schema.json differs from the backend copy");
-              process.exit(1);
-            }
-          '
-          cmp backend/src/prisma/schema.d.ts advanced/src/prisma/schema.d.ts
-      # Advanced has no migrations of its own: the backend owns the schema
-      - name: Migrate the test database
-        working-directory: backend
-        run: |
-          npm ci
-          npx prisma db migrate --db "$TEST_DATABASE_URL" --yes --quiet > /dev/null
-        env:
-          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
-      - run: npm ci
-        working-directory: advanced
-      - run: npm run typecheck
-        working-directory: advanced
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE ieltstudy_blank"
+          npx prisma db migrate --db "$BLANK_DATABASE_URL" --yes --quiet > /dev/null
+          DATABASE_URL="$BLANK_DATABASE_URL" SEED_PASSWORD=ci-seed-password npm run seed
       - run: npm test
-        working-directory: advanced
+      # The simulated evaluation (Phase 6): hybrid vs sequential vs popularity
       - run: npm run eval
-        working-directory: advanced
 
   frontend:
     runs-on: ubuntu-latest
@@ -118,8 +72,15 @@ jobs:
       - run: npm run build
 
   e2e:
-    runs-on: ubuntu-latest
-    needs: [backend, advanced, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: [backend, frontend]
+    # The browsers ship inside this image, so the job never downloads them: the Playwright
+    # CDN stalled at 100% on every attempt from these runners. Bump the tag together with
+    # the frontend's playwright version.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.0-noble
+      options: --user 1001
     services:
       postgres:
         image: postgres:18
@@ -133,12 +94,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ieltstudy
+      # From inside a job container a service answers to its own name, not to localhost
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ieltstudy
       JWT_SECRET: ci-e2e-secret
       SEED_PASSWORD: ci-seed-password
       BACKEND_URL: http://localhost:3000
-      ADVANCED_URL: http://localhost:4001
-      ADVANCED_SERVICE_URL: http://localhost:4001
+      # The E2E tests log in many times from one address; the login rate limit would stop them
+      RATE_LIMIT_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -147,12 +109,9 @@ jobs:
           cache: npm
           cache-dependency-path: |
             backend/package-lock.json
-            advanced/package-lock.json
             frontend/package-lock.json
       - run: npm ci
         working-directory: backend
-      - run: npm ci
-        working-directory: advanced
       - run: npm ci
         working-directory: frontend
       - name: Migrate and seed
@@ -160,16 +119,16 @@ jobs:
         run: |
           npx prisma db migrate --db "$DATABASE_URL" --yes --quiet > /dev/null
           npm run seed
-      - name: Start the backend and Advanced
+      - name: Run the end-to-end tests
         run: |
-          (cd backend && PORT=3000 node src/server.ts) &
-          (cd advanced && PORT=4001 node src/server.ts) &
-          npx --yes wait-on@8 --timeout 60000 http-get://localhost:3000/ http-get://localhost:4001/
-      - run: npx playwright install --with-deps chromium
-        working-directory: frontend
-      # Playwright builds and starts the frontend itself (playwright.config.ts)
-      - run: npm run test:e2e
-        working-directory: frontend
+          (cd backend && PORT=3000 node src/server.ts > /tmp/backend.log 2>&1 &)
+          npx --yes wait-on@8 --timeout 60000 http-get://localhost:3000/
+          cd frontend && npm run test:e2e
+      - name: Show the server logs
+        if: failure()
+        run: |
+          echo "=== backend ==="
+          cat /tmp/backend.log || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -182,4 +141,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t ieltstudy-backend backend
-      - run: docker build -t ieltstudy-advanced advanced
+      # The image installs production dependencies only: start it, so a runtime import of a
+      # dev-only package fails here instead of on Render
+      - name: Start the backend image
+        run: |
+          docker run -d --name api -p 3000:3000 -e JWT_SECRET=ci -e DATABASE_URL=postgresql://none:none@localhost:1/none ieltstudy-backend
+          for i in $(seq 1 20); do curl -sf http://localhost:3000/ > /dev/null && exit 0; sleep 1; done
+          docker logs api; exit 1

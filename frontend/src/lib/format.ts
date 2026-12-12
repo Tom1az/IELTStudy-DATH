@@ -16,6 +16,13 @@ export const LEVEL_THEME: Record<number, { panel: string; title: string; sub: st
   3: { panel: "bg-ink", title: "text-white", sub: "text-white", foot: "text-white/90", badge: "bg-line/60 text-ink", heroBg: "bg-ink text-white" },
 };
 
+/** Who each course level is for: the band a learner should be at, and where it takes them. */
+export const LEVEL_ENTRY: Record<number, { band: string; entry: string; goal: string }> = {
+  1: { band: "Band 4.0 – 5.0", entry: "Basic everyday English; no IELTS experience needed.", goal: "Reach Band 5.0–5.5 with the question types of all four papers." },
+  2: { band: "Band 5.5 – 6.5", entry: "Around Band 5.5, or Level 1 completed.", goal: "Reach Band 6.5 with strategies for each question type." },
+  3: { band: "Band 7.0 and above", entry: "Around Band 6.5, or Level 2 completed.", goal: "Reach Band 7.0+ by removing the last recurring errors." },
+};
+
 export const band = (b: number | undefined | null) => (b == null || isNaN(b) ? "—" : b.toFixed(1));
 
 export function timeAgo(iso?: string) {
@@ -48,3 +55,21 @@ export const initials = (name: string) =>
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+
+/**
+ * Splits text into plain parts and web links (http/https only), so a page can show the links as
+ * <a>. Punctuation right after a link ("…/view.") is not part of it.
+ */
+export function splitLinks(text: string): { text: string; href?: string }[] {
+  const parts: { text: string; href?: string }[] = [];
+  let last = 0;
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"]+/g)) {
+    const href = match[0].replace(/[.,;:!?)\]]+$/, "");
+    const start = match.index;
+    if (start > last) parts.push({ text: text.slice(last, start) });
+    parts.push({ text: href, href });
+    last = start + href.length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
+}

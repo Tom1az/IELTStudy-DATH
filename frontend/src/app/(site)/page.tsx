@@ -4,10 +4,10 @@ import Link from "next/link";
 import { catalogApi } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth-context";
-import { LEVEL_THEME, cx } from "@/lib/format";
+import { LEVEL_ENTRY, LEVEL_THEME, cx } from "@/lib/format";
 import { SKILL_CATEGORIES } from "@/lib/types";
 import { SkillChip, Skeleton } from "@/components/ui";
-import { SkillTile } from "@/components/SkillIcon";
+import { SkillTile } from "@/components/learning/SkillIcon";
 import { SiteFooter } from "@/components/layout/SiteHeader";
 
 const SKILL_COPY = {
@@ -24,9 +24,9 @@ const STEPS = [
 ];
 
 const BARS = [
-  { level: 1, name: "Foundation", band: "Band 4.0 – 5.0", h: "h-[150px] md:h-[188px]", cls: "bg-vanilla text-ink", lab: "text-vanilla-ink" },
-  { level: 2, name: "Intermediate", band: "Band 5.5 – 6.5", h: "h-[215px] md:h-[288px]", cls: "bg-brand text-white", lab: "text-white" },
-  { level: 3, name: "Advanced", band: "Band 7.0 and above", h: "h-[280px] md:h-[388px]", cls: "bg-ink text-white", lab: "text-white" },
+  { level: 1, name: "Foundation", band: LEVEL_ENTRY[1].band, h: "h-[150px] md:h-[188px]", cls: "bg-vanilla text-ink", lab: "text-vanilla-ink" },
+  { level: 2, name: "Intermediate", band: LEVEL_ENTRY[2].band, h: "h-[215px] md:h-[288px]", cls: "bg-brand text-white", lab: "text-white" },
+  { level: 3, name: "Advanced", band: LEVEL_ENTRY[3].band, h: "h-[280px] md:h-[388px]", cls: "bg-ink text-white", lab: "text-white" },
 ];
 
 export default function LandingPage() {

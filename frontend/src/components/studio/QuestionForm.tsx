@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import type { QuestionInput } from "@/lib/api/instructor";
-import type { BackendChoiceOption, BackendPassage, BackendQuestion, BackendQuestionType } from "@/lib/api/backend-types";
+import type { BackendChoiceOption, BackendPassage, BackendQuestionType } from "@/lib/api/backend-types";
 import type { QuestionSkill } from "@/lib/types";
 import { Modal, Select, Spinner, TextArea, TextInput, useToast } from "@/components/ui";
 import { QMatrixEditor } from "@/components/studio/SkillPicker";
@@ -42,8 +42,8 @@ interface Draft {
   skills: QuestionSkill[];
 }
 
-/** Turns a saved question back into the form's fields. */
-function toDraft(q: BackendQuestion | null): Draft {
+/** Turns a question (saved, or written in the add-lesson form) back into the form's fields. */
+function toDraft(q: QuestionInput | null): Draft {
   const draft: Draft = {
     questionType: "multiple_choice", questionText: "", passageId: "", options: ["", "", "", ""], correctOption: -1, tfng: "", accepted: "",
     items: ["", ""], choices: ["", "", ""], matches: [-1, -1], explanation: "", difficulty: 3, skills: [],
@@ -98,6 +98,28 @@ function toInput(d: Draft): QuestionInput {
   return { ...base, options, answerKey: d.correctOption >= 0 ? options[d.correctOption].id : "" };
 }
 
+/**
+ * The checks the API makes, for a question that is only saved later with its lesson
+ * (the add-lesson form): a problem is caught here instead of after the lesson exists.
+ */
+export function checkQuestion(q: QuestionInput): string | null {
+  if (!q.questionText.trim()) return "Write the question.";
+  if (q.skills.length === 0) return "Tag at least one skill.";
+  const sum = q.skills.reduce((t, s) => t + s.weight, 0);
+  if (Math.abs(sum - 1) > 0.001) return `Skill weights must add up to 1 (they add up to ${Math.round(sum * 100) / 100}).`;
+  if (q.questionType === "true_false_not_given" && !q.answerKey) return "Choose the correct answer: True, False or Not Given.";
+  if (q.questionType === "gap_fill" && (q.answerKey as string[]).length === 0) return "Add at least one accepted answer.";
+  if (Array.isArray(q.options)) {
+    if (q.options.length < 2 || q.options.some((o) => !o.text.trim())) return "Fill in every option (at least 2).";
+    if (!q.answerKey) return "Mark the correct option.";
+  } else if (q.options) {
+    const { items, choices } = q.options;
+    if ([...items, ...choices].some((o) => !o.text.trim())) return "Fill in every item and choice.";
+    if (Object.keys(q.answerKey as Record<string, string>).length !== items.length) return "Match every item to a choice.";
+  }
+  return null;
+}
+
 function ListEditor({ label, values, onChange, min, prefix }: { label: string; values: string[]; onChange: (v: string[]) => void; min: number; prefix: (i: number) => string }) {
   return (
     <fieldset>
@@ -121,7 +143,7 @@ function ListEditor({ label, values, onChange, min, prefix }: { label: string; v
  * Q-matrix, and its weights must add up to 1 (spec: the BKT update splits each answer
  * across the question's skills by these weights).
  */
-export function QuestionForm({ question, passages, onClose, onSave }: { question: BackendQuestion | null; passages: BackendPassage[]; onClose: () => void; onSave: (input: QuestionInput) => Promise<void> }) {
+export function QuestionForm({ question, passages, onClose, onSave, saveLabel = "Save question" }: { question: QuestionInput | null; passages: Pick<BackendPassage, "passageId" | "title">[]; onClose: () => void; onSave: (input: QuestionInput) => Promise<void>; saveLabel?: string }) {
   const toast = useToast();
   const [d, setD] = useState<Draft>(() => toDraft(question));
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -143,7 +165,7 @@ export function QuestionForm({ question, passages, onClose, onSave }: { question
   };
 
   return (
-    <Modal open onClose={onClose} title={question ? "Edit question" : "Add question"} wide footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={save} disabled={pending}>{pending && <Spinner className="h-4 w-4" />}Save question</button></>}>
+    <Modal open onClose={onClose} title={question ? "Edit question" : "Add question"} wide footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={save} disabled={pending}>{pending && <Spinner className="h-4 w-4" />}{saveLabel}</button></>}>
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <Select label="Question type" value={d.questionType} onChange={(e) => setD({ ...d, questionType: e.target.value as BackendQuestionType })}>

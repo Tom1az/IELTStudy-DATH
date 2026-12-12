@@ -9,9 +9,8 @@ import { RequireRole } from "@/lib/auth-context";
 import { SKILL_META, band, fmtDate } from "@/lib/format";
 import { SKILL_CATEGORIES } from "@/lib/types";
 import { EmptyState, ErrorState, PageHeader, ProgressBar, Skeleton, StatusPill } from "@/components/ui";
-import { NotAvailable } from "@/components/NotAvailable";
 import { RadarChart } from "@/components/charts";
-import { SkillIcon } from "@/components/SkillIcon";
+import { SkillIcon } from "@/components/learning/SkillIcon";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -96,20 +95,12 @@ function SkillMastery() {
   const { data, error, loading, reload } = useAsync(() => meApi.mastery(), []);
 
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (loading && data === null) {
+  if (loading || !data) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-8">
         <Skeleton className="h-10 w-72" />
         <div className="mt-6 grid gap-6 lg:grid-cols-[340px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
       </div>
-    );
-  }
-  // The Advanced service (BKT) isn't running or reachable
-  if (data === null) {
-    return (
-      <NotAvailable eyebrow="My learning" title="Skill mastery">
-        Skill tracking is not running right now. Start the Advanced service (port 4001) and reload this page.
-      </NotAvailable>
     );
   }
 

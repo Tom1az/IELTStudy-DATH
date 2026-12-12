@@ -81,12 +81,18 @@ export interface BackendLessonProgress {
 }
 
 /** `Lesson` schema: the items of `GET /courses/:id/lessons`. `progress` and `locked` are only sent to learners. */
+export type BackendLessonStatus = "published" | "draft" | "pending_review" | "rejected";
+
 export interface BackendLesson {
   lessonId: number;
   courseId: number;
   title: string;
   kind: "core" | "remedial";
   orderIndex: number;
+  /** A lesson added to an approved course is reviewed on its own; learners only get "published". */
+  status?: BackendLessonStatus;
+  reviewFeedback?: string | null;
+  submittedAt?: string | null;
   skills: BackendSkillTag[];
   progress?: BackendLessonProgress | null;
   locked?: boolean;
@@ -221,7 +227,7 @@ export interface BackendAttemptResult {
   recommendations: BackendRecommendation[];
 }
 
-/** `Mastery` schema: `GET /me/mastery` (Phase 3, served by the Advanced service). */
+/** `Mastery` schema: `GET /me/mastery`. */
 export interface BackendMastery {
   skillId: number;
   skillCode: string;
@@ -254,6 +260,19 @@ export interface BackendAdminStats {
   enrollments: number;
   attempts: { completed: number; completedLast7Days: number };
   activeLearnersLast7Days: number;
+  completion: {
+    averageProgressPercent: number | null;
+    completionRatePercent: number | null;
+    courses: { courseId: number; title: string; coreLessons: number; enrolled: number; completed: number; completionRatePercent: number | null; averageProgressPercent: number | null }[];
+  };
+  learning: {
+    averageScorePercent: number | null;
+    scoredAttempts: number;
+    averageMastery: number | null;
+    masteredPercent: number | null;
+    byCategory: { category: BackendSkillCategory; averageMastery: number | null; learners: number }[];
+    bySkill: { skillId: number; skillCode: string; name: string; category: BackendSkillCategory; averageMastery: number | null; learners: number }[];
+  };
 }
 
 /** Error body for every 4xx/5xx: `{ error: { message, details? } }`. */

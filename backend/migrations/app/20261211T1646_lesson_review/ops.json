@@ -1,0 +1,251 @@
+[
+  {
+    "id": "column.public.lessons.review_feedback",
+    "label": "Add column \"review_feedback\" to \"lessons\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "review_feedback",
+        "table": "lessons"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"review_feedback\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lessons",
+          "review_feedback"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"review_feedback\"",
+        "sql": "ALTER TABLE \"public\".\"lessons\" ADD COLUMN \"review_feedback\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"review_feedback\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lessons",
+          "review_feedback"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.lessons.status",
+    "label": "Add column \"status\" to \"lessons\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "lessons"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"status\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lessons",
+          "status"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"status\"",
+        "sql": "ALTER TABLE \"public\".\"lessons\" ADD COLUMN \"status\" text DEFAULT 'published' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"status\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lessons",
+          "status"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.lessons.submitted_at",
+    "label": "Add column \"submitted_at\" to \"lessons\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "submitted_at",
+        "table": "lessons"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"submitted_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lessons",
+          "submitted_at"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"submitted_at\"",
+        "sql": "ALTER TABLE \"public\".\"lessons\" ADD COLUMN \"submitted_at\" timestamptz"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"submitted_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lessons",
+          "submitted_at"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.lessons.lessons_rejection_has_feedback_2718b32d",
+    "label": "Add check constraint \"lessons_rejection_has_feedback_2718b32d\" on \"lessons\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "lessons_rejection_has_feedback_2718b32d",
+        "table": "lessons"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lessons_rejection_has_feedback_2718b32d\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lessons_rejection_has_feedback_2718b32d",
+          "public",
+          "\"public\".\"lessons\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"lessons_rejection_has_feedback_2718b32d\"",
+        "sql": "ALTER TABLE \"public\".\"lessons\" ADD CONSTRAINT \"lessons_rejection_has_feedback_2718b32d\" CHECK (status <> 'rejected' OR review_feedback IS NOT NULL)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"lessons_rejection_has_feedback_2718b32d\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lessons_rejection_has_feedback_2718b32d",
+          "public",
+          "\"public\".\"lessons\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.lessons.lessons_status_check_65eb6b7f",
+    "label": "Add check constraint \"lessons_status_check_65eb6b7f\" on \"lessons\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "lessons_status_check_65eb6b7f",
+        "table": "lessons"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lessons_status_check_65eb6b7f\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lessons_status_check_65eb6b7f",
+          "public",
+          "\"public\".\"lessons\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"lessons_status_check_65eb6b7f\"",
+        "sql": "ALTER TABLE \"public\".\"lessons\" ADD CONSTRAINT \"lessons_status_check_65eb6b7f\" CHECK (\"status\" IN ('published', 'draft', 'pending_review', 'rejected'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"lessons_status_check_65eb6b7f\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lessons_status_check_65eb6b7f",
+          "public",
+          "\"public\".\"lessons\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lessons.lessons_status_idx_e98638ab",
+    "label": "Create index \"lessons_status_idx_e98638ab\" on \"lessons\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lessons_status_idx_e98638ab",
+        "table": "lessons"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lessons_status_idx_e98638ab\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lessons_status_idx_e98638ab\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lessons_status_idx_e98638ab\"",
+        "sql": "CREATE INDEX \"lessons_status_idx_e98638ab\" ON \"public\".\"lessons\" (\"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lessons_status_idx_e98638ab\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lessons_status_idx_e98638ab\""
+        ]
+      }
+    ]
+  }
+]

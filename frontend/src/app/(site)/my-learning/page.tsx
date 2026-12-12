@@ -10,9 +10,9 @@ import { RequireRole } from "@/lib/auth-context";
 import { SKILL_META, band, fmtDate } from "@/lib/format";
 import { SKILL_CATEGORIES } from "@/lib/types";
 import { EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui";
-import { RecommendationList, recHref } from "@/components/RecommendationList";
+import { RecommendationList, recHref } from "@/components/learning/RecommendationList";
 import { RadarChart } from "@/components/charts";
-import { SkillIcon } from "@/components/SkillIcon";
+import { SkillIcon } from "@/components/learning/SkillIcon";
 
 // Bands run from about 3 to 7.5 in this app, so a band is drawn as (band - 3) / 4.5 on the radar
 const BAND_MIN = 3;
@@ -41,7 +41,7 @@ function Metric({ label, value, context }: { label: string; value: string; conte
 
 /** Blue "Next best step" card: the top recommendation, or the lesson to resume. */
 function NextBestStep({ d }: { d: DashboardData }) {
-  const top = d.upNext && d.upNext.length > 0 ? d.upNext[0] : null;
+  const top = d.upNext[0] ?? null;
 
   if (top) {
     return (
@@ -102,7 +102,7 @@ function SkillCompass({ d }: { d: DashboardData }) {
       </div>
       <div className="card flex flex-col gap-4 p-6">
         {bands === null ? (
-          <p className="text-sm text-ink-muted">Skill estimates are not available yet. They will appear here once skill tracking is switched on.</p>
+          <p className="text-sm text-ink-muted">Your band estimates appear once all four skills have been measured. <Link href="/placement" className="link">Take the placement quiz</Link> to start.</p>
         ) : (
           <>
             <div className="flex items-baseline justify-between">
@@ -151,7 +151,7 @@ function Dashboard() {
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const completed = d.courses.filter((c) => c.status === "completed").length;
   const latest = d.recent.length > 0 ? d.recent[0] : null;
-  const moreRecs = d.upNext && d.upNext.length > 1 ? d.upNext.slice(1) : [];
+  const moreRecs = d.upNext.slice(1);
 
   return (
     <div className="flex flex-col gap-6 px-4 py-6 md:px-6 md:py-6">
@@ -188,14 +188,12 @@ function Dashboard() {
           <div className="card p-6">
             <h3 className="text-sm">Up next</h3>
             <div className="mt-4">
-              {d.upNext === null ? (
-                <p className="text-sm text-ink-muted">Recommendations are not available yet.</p>
-              ) : moreRecs.length > 0 ? (
+              {moreRecs.length > 0 ? (
                 <RecommendationList items={moreRecs} compact />
               ) : d.upNext.length > 0 ? (
                 <p className="text-sm text-ink-muted">Start with the step above. More recommendations appear after each quiz.</p>
               ) : (
-                <p className="text-sm text-ink-muted">Enroll in a course to get a personalised path.</p>
+                <p className="text-sm text-ink-muted">Recommendations appear after your placement quiz, for every skill below 0.65 mastery.</p>
               )}
             </div>
           </div>

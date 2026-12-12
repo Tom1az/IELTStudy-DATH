@@ -1,13 +1,15 @@
-// Seeds a freshly migrated database: users, skill taxonomy, the diagnostic and three courses.
+// Seeds a freshly migrated database: users, skill taxonomy, the diagnostic, three courses written
+// for the project and the real IELTS tests and Writing question banks (seed-mock-tests.ts).
 // Everything runs in one transaction, so if any step or check fails, nothing is saved.
 import bcrypt from "bcrypt";
 import { db } from "./db.ts";
-import { varchar } from "../utils/db-types.ts";
+import { varchar } from "../shared/db-types.ts";
 import { courses, diagnostic, skills } from "./seed-data.ts";
-import type { QuestionGroup, SeedLesson } from "./seed-data.ts";
-
-// The model collections we write to. Inside the transaction we use tx.orm.public, which has the same type.
-type Orm = typeof db.orm.public;
+import type { SeedLesson } from "./seed-data.ts";
+import { createLesson, createQuizQuestions } from "./seed-helpers.ts";
+import { LESSON_MEDIA, lessonMediaFor } from "./seed-media.ts";
+import type { Orm } from "./seed-helpers.ts";
+import { seedMockTests } from "./seed-mock-tests.ts";
 
 const saltRounds = 10;
 // Weights are floats, so "sums to 1" means "within this tolerance of 1"
@@ -36,90 +38,35 @@ const createSkills = async (orm: Orm) => {
   }
 };
 
-// Creates the passages and questions of a quiz, tags each question with its skills (the Q-matrix)
-// and adds it to the quiz in order
-const createQuizQuestions = async (
-  orm: Orm,
-  quizId: number,
-  groups: QuestionGroup[],
-  createdById: number,
-  lessonId: number | null,
-) => {
-  let orderIndex = 0;
-
-  for (const group of groups) {
-    let passageId: number | null = null;
-    if (group.passage) {
-      const passage = await orm.PassagesMedia.create({
-        lessonId,
-        createdById,
-        type: group.passage.type,
-        title: varchar<255>(group.passage.title),
-        content: group.passage.content,
-        mediaPath: group.passage.mediaPath ? varchar<1024>(group.passage.mediaPath) : null,
-      });
-      passageId = passage.passageId;
-    }
-
-    for (const question of group.questions) {
-      const row = await orm.Questions.create({
-        passageId,
-        createdById,
-        questionType: question.type,
-        questionText: question.text,
-        options: question.options ?? null,
-        answerKey: question.answer,
-        explanation: question.explanation ?? null,
-        difficulty: question.difficulty ?? 3,
-      });
-
-      for (const code in question.skills) {
-        await orm.QuestionSkills.create({
-          questionId: row.questionId,
-          skillId: getSkillId(code),
-          weight: question.skills[code],
-        });
-      }
-
-      await orm.QuizQuestions.create({ quizId, questionId: row.questionId, orderIndex });
-      orderIndex++;
-    }
-  }
-};
-
-// Creates the lessons of one kind (core or remedial) with their skill tags. Returns the new lesson ids in order.
+// Creates the lessons of one kind (core or remedial) in order, each with its recordings and
+// videos from seed-media.ts. Returns the new lesson ids.
 const createLessons = async (
   orm: Orm,
   courseId: number,
   lessons: SeedLesson[],
   kind: "core" | "remedial",
+  instructorId: number,
 ) => {
   const lessonIds: number[] = [];
-
-  for (let i = 0; i < lessons.length; i++) {
-    const lesson = lessons[i];
-    const row = await orm.Lessons.create({
-      courseId,
-      title: varchar<255>(lesson.title),
-      content: lesson.content,
-      kind,
-      orderIndex: i,
-    });
-
-    for (const code in lesson.skills) {
-      await orm.LessonSkills.create({
-        lessonId: row.lessonId,
-        skillId: getSkillId(code),
-        weight: lesson.skills[code],
-      });
-    }
-    lessonIds.push(row.lessonId);
+  for (const [orderIndex, lesson] of lessons.entries()) {
+    const withMedia = { ...lesson, media: lessonMediaFor(lesson.title) };
+    lessonIds.push(
+      await createLesson(orm, getSkillId, courseId, withMedia, kind, orderIndex, instructorId),
+    );
   }
-
   return lessonIds;
 };
 
 const seed = async (orm: Orm, password: string) => {
+  // A typo in a seed-media.ts lesson title would silently drop that lesson's media
+  const lessonTitles = new Set(
+    courses.flatMap((c) => [...c.core, ...c.remedial]).map((l) => l.title),
+  );
+  for (const title of Object.keys(LESSON_MEDIA)) {
+    if (!lessonTitles.has(title))
+      throw new Error(`seed-media.ts names an unknown lesson: ${title}`);
+  }
+
   const existingSkill = await orm.Skills.first();
   if (existingSkill) {
     throw new Error(
@@ -159,7 +106,14 @@ const seed = async (orm: Orm, password: string) => {
     description: diagnostic.description,
     timeLimitSeconds: diagnostic.timeLimitSeconds,
   });
-  await createQuizQuestions(orm, diagnosticQuiz.quizId, diagnostic.groups, admin.userId, null);
+  await createQuizQuestions(
+    orm,
+    getSkillId,
+    diagnosticQuiz.quizId,
+    diagnostic.groups,
+    admin.userId,
+    null,
+  );
 
   // The seeded courses are already approved, so learners can see them
   const now = Temporal.Now.instant();
@@ -175,8 +129,14 @@ const seed = async (orm: Orm, password: string) => {
       reviewedAt: now,
     });
 
-    const coreLessonIds = await createLessons(orm, courseRow.courseId, course.core, "core");
-    await createLessons(orm, courseRow.courseId, course.remedial, "remedial");
+    const coreLessonIds = await createLessons(
+      orm,
+      courseRow.courseId,
+      course.core,
+      "core",
+      instructor.userId,
+    );
+    await createLessons(orm, courseRow.courseId, course.remedial, "remedial", instructor.userId);
 
     // Each course has one lesson quiz, attached to its first core lesson
     const firstLessonId = coreLessonIds[0];
@@ -191,12 +151,19 @@ const seed = async (orm: Orm, password: string) => {
     });
     await createQuizQuestions(
       orm,
+      getSkillId,
       quiz.quizId,
       course.quiz.groups,
       instructor.userId,
       firstLessonId,
     );
   }
+
+  // Real IELTS practice tests, after the project's own courses (seed:demo enrols in those first)
+  await seedMockTests(orm, getSkillId, {
+    instructorId: instructor.userId,
+    adminId: admin.userId,
+  });
 
   await checkSeedData(orm, diagnosticQuiz.quizId);
 };
