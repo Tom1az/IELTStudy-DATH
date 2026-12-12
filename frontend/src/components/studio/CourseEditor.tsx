@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Archive, ArrowDown, ArrowUp, Eye, Library, Pencil, Plus, Send, Trash2, Undo2, ChevronLeft } from "lucide-react";
 import { ApiError, instructorApi } from "@/lib/api";
-import { canSubmit, isEditable, isLessonEditable, isLiveLesson } from "@/lib/api/instructor";
+import { canSubmit, canSubmitLesson, isEditable, isLessonEditable, isLiveLesson } from "@/lib/api/instructor";
 import type { BackendCourse, BackendCourseLevel, BackendLesson, BackendQuestion } from "@/lib/api/backend-types";
 import { buildSyllabus, toCourse } from "@/lib/api/mappers";
 import { useAsync } from "@/lib/hooks";
@@ -247,8 +247,9 @@ function DetailsForm({ course, onSaved }: { course: BackendCourse; onSaved: () =
   );
 }
 
-function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, editable, lessonEditable, canDelete, busy }: {
-  lesson: BackendLesson; label: string; canMoveUp: boolean; canMoveDown: boolean; onMove: (dir: -1 | 1) => void; onDelete: () => void; editable: boolean; lessonEditable: boolean; canDelete: boolean; busy: boolean;
+function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, onSubmit, onEditLive, editable, lessonEditable, live, submittable, canDelete, busy }: {
+  lesson: BackendLesson; label: string; canMoveUp: boolean; canMoveDown: boolean; onMove: (dir: -1 | 1) => void; onDelete: () => void;
+  onSubmit: () => void; onEditLive: () => void; editable: boolean; lessonEditable: boolean; live: boolean; submittable: boolean; canDelete: boolean; busy: boolean;
 }) {
   return (
     <li className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center">
@@ -257,14 +258,22 @@ function LessonRow({ lesson, label, canMoveUp, canMoveDown, onMove, onDelete, ed
         <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">{lesson.title} <LessonStatusPill status={lesson.status} /></p>
         <p className="text-xs text-ink-muted">{lesson.skills.map((s) => s.name).join(", ")}</p>
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         {editable && (
           <>
             <button className="rounded-lg p-2 hover:bg-line/50 disabled:opacity-30" disabled={!canMoveUp || busy} onClick={() => onMove(-1)} aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
             <button className="rounded-lg p-2 hover:bg-line/50 disabled:opacity-30" disabled={!canMoveDown || busy} onClick={() => onMove(1)} aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
           </>
         )}
-        <Link href={`/instructor/lessons/${lesson.lessonId}`} className="btn-outline btn-sm"><Pencil className="h-3.5 w-3.5" /> {lessonEditable ? "Edit" : "Open"}</Link>
+        {live ? (
+          <>
+            <Link href={`/instructor/lessons/${lesson.lessonId}`} className="btn-ghost btn-sm"><Eye className="h-3.5 w-3.5" /> Open</Link>
+            <button type="button" className="btn-outline btn-sm" disabled={busy} onClick={onEditLive}><Pencil className="h-3.5 w-3.5" /> Edit</button>
+          </>
+        ) : (
+          <Link href={`/instructor/lessons/${lesson.lessonId}`} className="btn-outline btn-sm"><Pencil className="h-3.5 w-3.5" /> {lessonEditable ? "Edit" : "Open"}</Link>
+        )}
+        {submittable && <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={onSubmit}><Send className="h-3.5 w-3.5" /> Submit for review</button>}
         {canDelete && <button className="rounded-lg p-2 text-ink-muted hover:bg-line/50 hover:text-danger" onClick={onDelete} aria-label="Delete lesson"><Trash2 className="h-4 w-4" /></button>}
       </div>
     </li>
@@ -279,6 +288,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
   const [tab, setTab] = useState<Tab>("lessons");
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<BackendLesson | null>(null);
+  // A live lesson the instructor wants to change: it is unpublished first
+  const [unpublishing, setUnpublishing] = useState<BackendLesson | null>(null);
   const [confirm, setConfirm] = useState<"archive" | "delete" | null>(null);
   const [busy, setBusy] = useState("");
 
@@ -336,7 +347,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       )}
       {course.status === "approved" && (
         <Alert tone="info" className="mt-4">
-          This course is live. Changes to its details and lessons reach learners as soon as you save, and admins are told so they can check them. New lessons go to an admin for review before learners see them. Questions learners have answered and quizzes they have taken stay as they are.
+          This course is live. Changes to its details reach learners as soon as you save, and admins are told. Lessons go through review: a new lesson starts as a draft, and editing a live lesson takes it down until an admin approves your changes. Submit each one when it&apos;s ready. Questions learners have answered and quizzes they have taken stay as they are.
         </Alert>
       )}
 
@@ -354,7 +365,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
                 </div>
                 <ul className="divide-y divide-line">
                   {section.entries.map((entry, i) => (
-                    <LessonRow key={entry.lesson.lessonId} lesson={entry.lesson} label={String(entry.order)} editable={editable} lessonEditable={isLessonEditable(course, entry.lesson)} canDelete={isLessonEditable(course, entry.lesson) && !isLiveLesson(course, entry.lesson)} busy={!!busy}
+                    <LessonRow key={entry.lesson.lessonId} lesson={entry.lesson} label={String(entry.order)} editable={editable} lessonEditable={isLessonEditable(course, entry.lesson)} canDelete={isLessonEditable(course, entry.lesson)} live={isLiveLesson(course, entry.lesson)} submittable={canSubmitLesson(course, entry.lesson)}
+                      onSubmit={() => act(`submit-${entry.lesson.lessonId}`, () => instructorApi.submitLesson(entry.lesson.lessonId), "Sent to an admin for review.")} onEditLive={() => setUnpublishing(entry.lesson)} busy={!!busy}
                       canMoveUp={i > 0} canMoveDown={i < section.entries.length - 1}
                       // Moving swaps the position with the neighbour in the same skill section
                       onMove={(dir) => act("move", () => instructorApi.swapOrder(entry.lesson, section.entries[i + dir].lesson), "Order updated.")}
@@ -369,7 +381,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
               </div>
               {remedial.length === 0 ? <p className="px-4 py-5 text-sm text-ink-muted">No remedial lessons yet.</p> : (
                 <ul className="divide-y divide-line">
-                  {remedial.map((l) => <LessonRow key={l.lessonId} lesson={l} label="R" editable={editable} lessonEditable={isLessonEditable(course, l)} canDelete={isLessonEditable(course, l) && !isLiveLesson(course, l)} busy={!!busy} canMoveUp={false} canMoveDown={false} onMove={() => {}} onDelete={() => setDeleting(l)} />)}
+                  {remedial.map((l) => <LessonRow key={l.lessonId} lesson={l} label="R" editable={editable} lessonEditable={isLessonEditable(course, l)} canDelete={isLessonEditable(course, l)} live={isLiveLesson(course, l)} submittable={canSubmitLesson(course, l)}
+                      onSubmit={() => act(`submit-${l.lessonId}`, () => instructorApi.submitLesson(l.lessonId), "Sent to an admin for review.")} onEditLive={() => setUnpublishing(l)} busy={!!busy} canMoveUp={false} canMoveDown={false} onMove={() => {}} onDelete={() => setDeleting(l)} />)}
                 </ul>
               )}
             </section>
@@ -379,6 +392,20 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       </div>
 
       {adding && <AddLessonModal course={course} lessons={lessons} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(true); }} />}
+      <ConfirmDialog open={!!unpublishing} onClose={() => setUnpublishing(null)} title="Edit this live lesson?" confirmLabel="Unpublish and edit"
+        onConfirm={async () => {
+          const l = unpublishing!;
+          setUnpublishing(null);
+          setBusy(`unpublish-${l.lessonId}`);
+          try {
+            await instructorApi.unpublishLesson(l.lessonId);
+            router.push(`/instructor/lessons/${l.lessonId}`);
+          } catch (e) {
+            toast((e as Error).message, "error");
+            setBusy("");
+          }
+        }}
+        body={<>“{unpublishing?.title}” is taken down while you change it: learners can&apos;t open it until you submit it and an admin approves the changes. Their progress is kept.</>} />
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} danger title="Delete this lesson?" confirmLabel="Delete lesson"
         onConfirm={() => { const l = deleting!; setDeleting(null); act("delete-lesson", () => instructorApi.deleteLesson(l.lessonId), "Lesson deleted."); }}
         body={<>“{deleting?.title}”, its passages and its quizzes will be removed. This is blocked once learners have attempted its quizzes.</>} />

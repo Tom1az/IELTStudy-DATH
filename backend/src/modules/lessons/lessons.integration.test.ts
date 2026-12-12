@@ -134,7 +134,7 @@ describe("PATCH /api/v1/lessons/:lessonId", () => {
     ]);
   });
 
-  it("edits a live lesson, refuses one in a course under review, and never deletes a live one", async () => {
+  it("locks a live lesson until it is unpublished, and one in a course under review", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
     const live = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
     const liveLesson = await createTestLesson({ courseId: live.courseId });
@@ -144,8 +144,14 @@ describe("PATCH /api/v1/lessons/:lessonId", () => {
       .patch(`/api/v1/lessons/${liveLesson.lessonId}`)
       .set("Authorization", asInstructor)
       .send({ title: "Clearer title" });
-    expect(edited.status).toBe(200);
-    expect(edited.body.lesson.title).toBe("Clearer title");
+    expect(edited.status).toBe(409);
+    expect(edited.body.error.message).toMatch(/Unpublish it/);
+    const moved = await request(app)
+      .patch(`/api/v1/lessons/${liveLesson.lessonId}`)
+      .set("Authorization", asInstructor)
+      .send({ orderIndex: 3 });
+    expect(moved.status).toBe(200);
+    expect(moved.body.lesson.orderIndex).toBe(3);
 
     const deleted = await request(app)
       .delete(`/api/v1/lessons/${liveLesson.lessonId}`)

@@ -9,7 +9,6 @@ import { buildLessonDetail, buildLessons, toProgress } from "../courses/course-v
 import {
   assertCourseOwner,
   assertEditable,
-  noteLiveEdit,
   findVisibleCourse,
   findVisibleLesson,
   isCourseOwner,
@@ -126,7 +125,6 @@ const getLesson = async (req: Request, res: Response) => {
 const updateLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
   assertCourseOwner(course, req.user!);
-  assertEditable(course, lesson);
 
   const {
     title,
@@ -141,6 +139,13 @@ const updateLesson = async (req: Request, res: Response) => {
     orderIndex?: number;
     skills?: SkillWeight[];
   } = req.value!.body;
+
+  // Reordering is part of the course's outline, not the lesson's content: a live lesson can be
+  // moved without being unpublished
+  const onlyMoved =
+    orderIndex !== undefined &&
+    [title, content, kind, skills].every((value) => value === undefined);
+  assertEditable(course, onlyMoved ? undefined : lesson);
 
   if (skills !== undefined) await assertSkillsExist(skills);
 
@@ -170,8 +175,6 @@ const updateLesson = async (req: Request, res: Response) => {
     return row;
   });
 
-  await noteLiveEdit(course, req.user!, `the lesson "${updated.title}"`, lesson);
-
   return res.status(200).json({
     lesson: await buildLessonDetail(updated, req.user!),
     message: "Lesson updated",
@@ -183,12 +186,16 @@ const updateLesson = async (req: Request, res: Response) => {
 const deleteLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
   assertCourseOwner(course, req.user!);
+  // A live lesson is locked here too; it can be unpublished, but not deleted once learners of
+  // the live course have studied it (they may be in the middle of it)
   assertEditable(course, lesson);
-  // Learners of a live course may be in the middle of it: edit it instead, or withdraw the course
-  if (course.status === "approved" && lesson.status === "published") {
+  if (
+    course.status === "approved" &&
+    (await orm.LessonProgress.first({ lessonId: lesson.lessonId }))
+  ) {
     throw httpError(
       409,
-      "A live lesson can't be deleted. Edit it, or withdraw the course to draft",
+      "Learners have studied this lesson, so it can't be deleted. Edit it instead",
     );
   }
 

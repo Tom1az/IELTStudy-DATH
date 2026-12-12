@@ -385,7 +385,7 @@ describe("PATCH /api/v1/questions/:questionId", () => {
     expect(res.status).toBe(409);
   });
 
-  it("returns 409 while a quiz in a course under review uses it, but not a draft or live course's", async () => {
+  it("returns 409 while a live lesson or a course under review uses it, but not a draft", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
     const question = await createTestQuestion({ createdById: instructor.userId });
     const draft = await createTestCourse({ instructorId: instructor.userId });
@@ -418,7 +418,16 @@ describe("PATCH /api/v1/questions/:questionId", () => {
       .patch(`/api/v1/questions/${question.questionId}`)
       .set("Authorization", asInstructor)
       .send({ questionText: "Changed while approved" });
-    expect(whileApproved.status).toBe(200);
+    expect(whileApproved.status).toBe(409);
+    expect(whileApproved.body.error.message).toMatch(/Unpublish that lesson/);
+    await db.orm.public.Lessons.where({ lessonId: approvedLesson.lessonId }).update({
+      status: "draft",
+    });
+    const whileUnpublished = await request(app)
+      .patch(`/api/v1/questions/${question.questionId}`)
+      .set("Authorization", asInstructor)
+      .send({ questionText: "Changed while unpublished" });
+    expect(whileUnpublished.status).toBe(200);
 
     const inReview = await createTestCourse({
       instructorId: instructor.userId,

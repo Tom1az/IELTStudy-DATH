@@ -52,22 +52,28 @@ export interface QuestionInput {
 }
 
 /**
- * Content can change while the course is a draft, was rejected, or is live (approved): edits to a
- * live course reach learners at once, and admins are told. Locked while an admin reviews the
- * course and once it is archived (API rule, 409 otherwise).
+ * A course's details can change while it is a draft, was rejected, or is live (approved; admins
+ * are told). Locked while an admin reviews the course and once it is archived (API rule, 409).
  */
 export const isEditable = (course: BackendCourse) => course.status === "draft" || course.status === "rejected" || course.status === "approved";
 
 /** Only a draft (or a rejected course) can be sent for review. */
 export const canSubmit = (course: BackendCourse) => course.status === "draft" || course.status === "rejected";
 
-/** A lesson can change while its course can, except while it waits for an admin's review. */
+/**
+ * A lesson can change while its course can. In a live course only a draft or sent-back lesson
+ * can: a published one is unpublished first, and one waiting for review is locked.
+ */
 export const isLessonEditable = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
-  isEditable(course) && lesson.status !== "pending_review";
+  isEditable(course) && (course.status !== "approved" || lesson.status === "draft" || lesson.status === "rejected");
 
-/** A lesson learners already see: edits reach them at once, and it can't be deleted. */
+/** A lesson learners already see: unpublish it to change it. */
 export const isLiveLesson = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
   course.status === "approved" && (lesson.status ?? "published") === "published";
+
+/** A lesson of a live course that the owner can send to an admin. */
+export const canSubmitLesson = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
+  course.status === "approved" && (lesson.status === "draft" || lesson.status === "rejected");
 
 async function loadCategories(): Promise<SkillCategories> {
   const res = await backendRequest<{ skills: BackendSkill[] }>("GET", "/skills");
@@ -185,7 +191,12 @@ export const instructorApi = {
     return ticket.upload.path;
   },
 
-  /** A lesson added to an approved course: send it to an admin, or take it back to keep editing. */
+  /** A live lesson: take it down to change it. Learners see it again once an admin approves. */
+  async unpublishLesson(lessonId: number) {
+    await backendRequest("POST", `/lessons/${lessonId}/unpublish`);
+  },
+
+  /** A new or unpublished lesson of an approved course: send it to an admin, or take it back to keep editing. */
   async submitLesson(lessonId: number) {
     await backendRequest("POST", `/lessons/${lessonId}/submit`);
   },

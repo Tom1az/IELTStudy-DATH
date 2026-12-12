@@ -108,34 +108,35 @@ export const assertCourseOwner = (course: CourseRow, user: PublicUser) => {
 };
 
 // Who may change content, and when (docs/ERD.md, "Locked content"): a course can be edited while
-// it is a draft, was rejected, or is live (approved). Edits to a live course reach learners at
-// once, and its admins hear about them (noteLiveEdit). Content is locked while an admin reviews it
-// (a course in pending_review, or a lesson added to a live course that waits for review) and once
-// the course is archived. Learners' history has its own locks: answered questions and attempted
-// quizzes never change (questions.service, quizzes.service), and a live lesson can't be deleted.
+// it is a draft or was rejected. In a live (approved) course the course details can still be
+// edited (admins hear about it, noteLiveEdit), but a lesson only while it is a draft or was sent
+// back: a published lesson is unpublished first (lesson-review.controller, unpublishLesson), and
+// learners see it again once an admin approves the changes. Content is locked while an admin
+// reviews it and once the course is archived. Learners' history has its own locks: answered
+// questions and attempted quizzes never change (questions.service, quizzes.service).
 export const assertEditable = (course: CourseRow, lesson?: { status: LessonStatus }) => {
   if (EDITABLE_STATUSES.includes(course.status)) return;
-  if (course.status === "approved" && lesson?.status !== "pending_review") return;
+  if (course.status === "approved") {
+    if (!lesson || lesson.status === "draft" || lesson.status === "rejected") return;
+    throw httpError(
+      409,
+      lesson.status === "published"
+        ? "This lesson is live. Unpublish it to edit it: learners see it again once an admin approves your changes"
+        : "This lesson is waiting for an admin's review, so it is locked. Withdraw it to edit it",
+    );
+  }
   throw httpError(
     409,
-    course.status === "approved"
-      ? "This lesson is waiting for an admin's review, so it is locked. Withdraw it to edit it"
-      : course.status === "pending_review"
-        ? "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it"
-        : "An archived course can't be edited",
+    course.status === "pending_review"
+      ? "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it"
+      : "An archived course can't be edited",
   );
 };
 
-// After an edit to a live course (or a live lesson in it): tell the admins, so they can look at
-// it. At most one notification per course per admin an hour, however many saves there are.
-// A lesson that learners can't see yet (a new one waiting for review) isn't a live edit.
-export const noteLiveEdit = async (
-  course: CourseRow,
-  editor: PublicUser,
-  what: string,
-  lesson?: { status: LessonStatus },
-) => {
-  if (course.status !== "approved" || (lesson && lesson.status !== "published")) return;
+// After an edit to a live course's details: tell the admins, so they can look at it. At most
+// one notification per course per admin an hour, however many saves there are.
+export const noteLiveEdit = async (course: CourseRow, editor: PublicUser, what: string) => {
+  if (course.status !== "approved") return;
   try {
     const link = varchar<1024>(`/admin/courses/${course.courseId}`);
     const since = Temporal.Now.instant().subtract({ hours: 1 });

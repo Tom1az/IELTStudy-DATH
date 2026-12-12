@@ -32,7 +32,7 @@ function AdminCoursesInner() {
 
   // The review queue (all of it) and one page of every course, both from the backend
   const queue = useAsync(() => adminApi.courses({ status: "pending_review", pageSize: 100 }), []);
-  // New lessons in courses that are already live
+  // New or changed lessons in courses that are already live
   const lessonQueue = useAsync(() => adminApi.pendingLessons(), []);
   const { data: all, error, loading, reload: reloadAll } = useAsync(() => adminApi.courses({ q: dq, page, pageSize: 10 }), [dq, page]);
   const reload = (silent?: boolean) => { queue.reload(silent); lessonQueue.reload(silent); reloadAll(silent); };
@@ -77,7 +77,7 @@ function AdminCoursesInner() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader eyebrow="Admin" title="Courses & review">Instructors submit new courses, and new lessons for courses that are already live. Open a review to read each lesson, play its recordings and videos, and check every quiz answer before you decide.</PageHeader>
+      <PageHeader eyebrow="Admin" title="Courses & review">Instructors submit new courses, and new or changed lessons for courses that are already live. Open a review to read each lesson, play its recordings and videos, and check every quiz answer before you decide.</PageHeader>
 
       <h2 className="mb-3 text-xl font-extrabold">Waiting for review ({waiting.length})</h2>
       {waiting.length === 0 ? <div className="card"><EmptyState title="Review queue is empty" /></div> : (
@@ -100,8 +100,8 @@ function AdminCoursesInner() {
         </div>
       )}
 
-      <h2 className="mb-3 mt-10 text-xl font-extrabold">New lessons in live courses ({lessonQueue.data?.length ?? 0})</h2>
-      {!lessonQueue.data || lessonQueue.data.length === 0 ? <div className="card"><EmptyState title="No new lessons waiting" /></div> : (
+      <h2 className="mb-3 mt-10 text-xl font-extrabold">Lessons in live courses ({lessonQueue.data?.length ?? 0})</h2>
+      {!lessonQueue.data || lessonQueue.data.length === 0 ? <div className="card"><EmptyState title="No lessons waiting" /></div> : (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
           {lessonQueue.data.map((l) => (
             <li key={l.id} className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center">

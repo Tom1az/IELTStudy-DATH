@@ -74,7 +74,7 @@ describe("lessons added to an approved course", () => {
       (await request(app).get(`/api/v1/lessons/${draftId}`).set(as(admin.userId))).status,
     ).toBe(200);
 
-    // The draft takes a passage and a quiz; the live lesson can be edited too
+    // The draft takes a passage and a quiz
     const passage = await request(app).post("/api/v1/passages").set(as(instructor.userId)).send({
       lessonId: draftId,
       type: "reading_text",
@@ -94,11 +94,12 @@ describe("lessons added to an approved course", () => {
         questionIds: [question.questionId],
       });
     expect(quiz.status).toBe(201);
+    // The published lesson is locked until it is unpublished
     const lockedEdit = await request(app)
       .patch(`/api/v1/lessons/${live.lessonId}`)
       .set(as(instructor.userId))
       .send({ title: "Changed" });
-    expect(lockedEdit.status).toBe(200);
+    expect(lockedEdit.status).toBe(409);
 
     // Submitted: locked for the owner, in the admin's queue
     const submitted = await request(app)
@@ -199,6 +200,61 @@ describe("lessons added to an approved course", () => {
           .set(as(instructor.userId))
       ).status,
     ).toBe(409);
+  });
+
+  it("unpublishes a live lesson to change it, and puts it back once an admin approves", async () => {
+    const { instructor, admin, learner, course, live } = await setUp();
+    await db.orm.public.LessonProgress.create({
+      userId: learner.userId,
+      lessonId: live.lessonId,
+      status: "in_progress",
+    });
+
+    // Only the owner, only a published lesson
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/lessons/${live.lessonId}/unpublish`)
+          .set(as(learner.userId))
+      ).status,
+    ).toBe(403);
+    const unpublished = await request(app)
+      .post(`/api/v1/lessons/${live.lessonId}/unpublish`)
+      .set(as(instructor.userId));
+    expect(unpublished.status).toBe(200);
+    expect(unpublished.body.lesson.status).toBe("draft");
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/lessons/${live.lessonId}/unpublish`)
+          .set(as(instructor.userId))
+      ).status,
+    ).toBe(409);
+
+    // Learners stop seeing it; the owner edits it, but can't delete what learners studied
+    const learnerList = await request(app)
+      .get(`/api/v1/courses/${course.courseId}/lessons`)
+      .set(as(learner.userId));
+    expect(lessonIdsOf(learnerList)).not.toContain(live.lessonId);
+    const edited = await request(app)
+      .patch(`/api/v1/lessons/${live.lessonId}`)
+      .set(as(instructor.userId))
+      .send({ title: "Clearer title" });
+    expect(edited.status).toBe(200);
+    expect(
+      (await request(app).delete(`/api/v1/lessons/${live.lessonId}`).set(as(instructor.userId)))
+        .status,
+    ).toBe(409);
+
+    await request(app).post(`/api/v1/lessons/${live.lessonId}/submit`).set(as(instructor.userId));
+    const approved = await request(app)
+      .post(`/api/v1/lessons/${live.lessonId}/approve`)
+      .set(as(admin.userId))
+      .send({});
+    expect(approved.body.lesson.status).toBe("published");
+    expect(approved.body.lesson.title).toBe("Clearer title");
+    const notes = await db.orm.public.Notifications.where({ userId: learner.userId }).all();
+    expect(notes.map((n) => n.title)).toEqual([`Updated lesson in "${course.title}"`]);
   });
 
   it("publishes every lesson when the whole course is approved again", async () => {

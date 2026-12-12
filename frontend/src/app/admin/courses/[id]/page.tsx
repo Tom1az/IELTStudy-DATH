@@ -104,7 +104,7 @@ function CourseReview() {
       </div>
 
       {course.status === "pending_review" && <Alert tone="info" className="mt-5">Open each lesson to read its text, play its recordings and videos, and check every quiz answer before you approve the course. Approving publishes all {lessons.length} lessons.</Alert>}
-      {live && waitingLessons.length > 0 && <Alert tone="info" className="mt-5">This course is live. {waitingLessons.length === 1 ? "One new lesson is" : `${waitingLessons.length} new lessons are`} waiting for review; learners see a lesson only after you approve it.</Alert>}
+      {live && waitingLessons.length > 0 && <Alert tone="info" className="mt-5">This course is live. {waitingLessons.length === 1 ? "One lesson is" : `${waitingLessons.length} lessons are`} waiting for review (new, or a live lesson the instructor changed); learners see it only after you approve it.</Alert>}
 
       <div className="mb-3 mt-8 flex items-center justify-between">
         <h2 className="text-xl font-extrabold">Lessons ({lessons.length})</h2>

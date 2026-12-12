@@ -3,12 +3,7 @@ import type { Request, Response } from "express";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { db } from "../../prisma/db.ts";
 import { buildPassage } from "../courses/course-views.ts";
-import {
-  assertEditable,
-  findVisibleLesson,
-  isCourseOwner,
-  noteLiveEdit,
-} from "../courses/courses.service.ts";
+import { assertEditable, findVisibleLesson, isCourseOwner } from "../courses/courses.service.ts";
 import { varchar } from "../../shared/db-types.ts";
 import { httpError } from "../../shared/http-error.ts";
 import type { PublicUser } from "../../shared/public-user.ts";
@@ -67,7 +62,6 @@ const createPassage = async (req: Request, res: Response) => {
     orderIndex: number;
   } = req.value!.body;
 
-  let live: Awaited<ReturnType<typeof findVisibleLesson>> | null = null;
   if (lessonId === undefined || lessonId === null) {
     // Only admins create passages outside a lesson (the diagnostic's passages)
     if (user.role !== "admin") {
@@ -79,7 +73,6 @@ const createPassage = async (req: Request, res: Response) => {
       throw httpError(403, "You can only add passages to your own lessons");
     }
     assertEditable(course, lesson);
-    live = { course, lesson };
   }
 
   assertHasPayload(type, content ?? null, mediaPath ?? null);
@@ -93,8 +86,6 @@ const createPassage = async (req: Request, res: Response) => {
     mediaPath: mediaPath ? varchar<1024>(mediaPath) : null,
     orderIndex,
   });
-  if (live)
-    await noteLiveEdit(live.course, user, `a new passage in "${live.lesson.title}"`, live.lesson);
 
   return res.status(201).json({
     passage: await buildPassage(passage),
@@ -113,7 +104,7 @@ const getPassage = async (req: Request, res: Response) => {
 
 const updatePassage = async (req: Request, res: Response) => {
   const passage = await findOwnPassage(req.value!.params!.passageId, req.user!);
-  const live = await assertLessonEditable(passage.lessonId, req.user!);
+  await assertLessonEditable(passage.lessonId, req.user!);
 
   const {
     type,
@@ -153,8 +144,6 @@ const updatePassage = async (req: Request, res: Response) => {
   if (!updated) {
     throw httpError(404, "Passage not found");
   }
-  if (live)
-    await noteLiveEdit(live.course, req.user!, `a passage in "${live.lesson.title}"`, live.lesson);
 
   return res.status(200).json({
     passage: await buildPassage(updated),
@@ -165,7 +154,7 @@ const updatePassage = async (req: Request, res: Response) => {
 // Deleting a passage also deletes its questions, so it is refused once learners have answered them
 const deletePassage = async (req: Request, res: Response) => {
   const passage = await findOwnPassage(req.value!.params!.passageId, req.user!);
-  const live = await assertLessonEditable(passage.lessonId, req.user!);
+  await assertLessonEditable(passage.lessonId, req.user!);
 
   const questions = await orm.Questions.where({ passageId: passage.passageId })
     .select("questionId")
@@ -180,14 +169,6 @@ const deletePassage = async (req: Request, res: Response) => {
   }
 
   await orm.PassagesMedia.where({ passageId: passage.passageId }).delete();
-
-  if (live)
-    await noteLiveEdit(
-      live.course,
-      req.user!,
-      `a passage removed from "${live.lesson.title}"`,
-      live.lesson,
-    );
   return res.status(200).json({ message: "Passage deleted" });
 };
 

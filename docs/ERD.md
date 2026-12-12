@@ -244,7 +244,7 @@ Notes:
 
 | Column | Purpose |
 | --- | --- |
-| `lessons.status` | `published` (default), `draft`, `pending_review` or `rejected`. Used only for lessons added to an **approved** course: they start as `draft`, the owner edits them and submits them (`POST /lessons/{id}/submit`), and an admin approves (`published`) or rejects them. Learners and guests only see `published` lessons; gating, progress, completion and recommendations ignore the others. Approving a whole course publishes all its lessons. |
+| `lessons.status` | `published` (default), `draft`, `pending_review` or `rejected`. Used only in an **approved** course: a new lesson starts as `draft` and a published one is unpublished to `draft` to change it (`POST /lessons/{id}/unpublish`); the owner edits it and submits it (`POST /lessons/{id}/submit`), and an admin approves (`published`) or rejects them. Learners and guests only see `published` lessons; gating, progress, completion and recommendations ignore the others. Approving a whole course publishes all its lessons. |
 | `lessons.review_feedback` | The admin's last feedback on the lesson; required when `status = rejected`. |
 | `lessons.submitted_at` | When the lesson was last submitted; the admin queue (`GET /admin/lessons`) is ordered by it. |
 
@@ -284,7 +284,7 @@ Notes:
 - **Practice quizzes need a lesson** (API). The database only requires a lesson for `lesson` quizzes, but the API also requires one for `practice` quizzes, so they follow the lesson's access rule (enrolled learners, approved course) and are locked with the course.
 - **Deleting a course** (API): only a `draft` that no learner has enrolled in. The schema doesn't record whether a draft was approved before, and enrolments are the learner history this rule protects.
 - **Enrolment completion:** `enrollments.completed_at` is set when every core lesson of the course is completed, and cleared if a core lesson goes back to `in_progress`.
-- **Locked content.** Content inside a course (lessons, passages, quizzes, and the questions those quizzes use) changes while the course is `draft`, `rejected` or `approved`. Edits to a live (approved) course reach learners at once, and admins are notified (`course.live_edit`, at most once per course an hour). Content is locked while an admin reviews it (a `pending_review` course, or a lesson in `pending_review`) and once the course is `archived`. A live lesson can't be deleted. Questions with responses and quizzes with attempts can't be edited or deleted.
+- **Locked content.** Content inside a course (lessons, passages, quizzes, and the questions those quizzes use) changes while the course is `draft` or `rejected`. In a live (`approved`) course the course details can change (admins are notified, `course.live_edit`, at most once per course an hour), but a lesson only while it is `draft` or `rejected`: a published lesson is unpublished first (`published` → `draft`, hidden from learners), edited, submitted and approved again, and learners are told it was updated. Content is locked while an admin reviews it (a `pending_review` course or lesson) and once the course is `archived`. A lesson that learners of a live course have studied can't be deleted. Questions with responses and quizzes with attempts can't be edited or deleted.
 - **Learners see approved courses only.**
 - **One completed diagnostic per learner** (cross-table, so app-level).
 - **`answer_key` stays server-side.** Never send it to learners before they submit.

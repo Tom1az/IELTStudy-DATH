@@ -1,5 +1,7 @@
-// Review of lessons added to an approved course (schema.prisma, LessonStatus). The course stays
-// live while its owner writes a new lesson: draft -> pending_review -> published | rejected.
+// Review of lessons in an approved course (schema.prisma, LessonStatus). The course stays live
+// while its owner writes a new lesson or changes a published one:
+//   new lesson:      draft -> pending_review -> published | rejected
+//   edit a live one: published -> draft (unpublish, learners stop seeing it) -> the same review
 // Lessons of a course that isn't approved yet are reviewed with the whole course instead.
 import type { Request, Response } from "express";
 import { and } from "@prisma/orm-postgres/orm-client";
@@ -93,8 +95,27 @@ const withdrawLesson = async (req: Request, res: Response) => {
   });
 };
 
+// POST /lessons/{id}/unpublish (owner): published -> draft, to change a live lesson. Learners
+// stop seeing it until an admin approves the changes; their progress and attempts are kept.
+const unpublishLesson = async (req: Request, res: Response) => {
+  const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
+  assertCourseOwner(course, req.user!);
+  assertLiveCourse(course);
+
+  const updated = await changeLessonStatus(
+    lesson,
+    ["published"],
+    { status: "draft", reviewFeedback: null },
+    "Only a published lesson can be unpublished",
+  );
+  return res.status(200).json({
+    lesson: await buildLessonDetail(updated, req.user!),
+    message: "Lesson unpublished. Submit it for review when your changes are ready",
+  });
+};
+
 // POST /lessons/{id}/approve (admin): pending_review -> published. The course's learners hear
-// about the new lesson.
+// about the new or updated lesson.
 const approveLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
   assertLiveCourse(course);
@@ -120,13 +141,15 @@ const approveLesson = async (req: Request, res: Response) => {
         body: feedback || null,
         link: `/instructor/lessons/${approved.lessonId}`,
       });
+      // A lesson learners have opened before was unpublished to be changed (unpublishLesson)
+      const studied = await txOrm.LessonProgress.first({ lessonId: approved.lessonId });
       const enrolled = await txOrm.Enrollments.where({ courseId: course.courseId }).all();
       await notifyMany(
         txOrm,
         enrolled.map((e) => e.userId),
         {
           type: "course.new_lessons",
-          title: `New lesson in "${course.title}"`,
+          title: `${studied ? "Updated" : "New"} lesson in "${course.title}"`,
           body: approved.title,
           link: `/courses/${course.courseId}`,
         },
@@ -217,4 +240,11 @@ const listPendingLessons = async (req: Request, res: Response) => {
   });
 };
 
-export default { submitLesson, withdrawLesson, approveLesson, rejectLesson, listPendingLessons };
+export default {
+  submitLesson,
+  withdrawLesson,
+  unpublishLesson,
+  approveLesson,
+  rejectLesson,
+  listPendingLessons,
+};

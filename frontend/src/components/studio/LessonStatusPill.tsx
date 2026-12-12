@@ -3,8 +3,8 @@ import { StatusPill } from "@/components/ui";
 
 const MAP: Record<BackendLessonStatus, { label: string; tone: "green" | "amber" | "red" | "gray" }> = {
   published: { label: "Live", tone: "green" },
-  draft: { label: "New · draft", tone: "gray" },
-  pending_review: { label: "New · in review", tone: "amber" },
+  draft: { label: "Draft", tone: "gray" },
+  pending_review: { label: "In review", tone: "amber" },
   rejected: { label: "Changes requested", tone: "red" },
 };
 

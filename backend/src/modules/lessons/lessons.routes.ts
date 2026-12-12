@@ -27,7 +27,8 @@ router
   )
   .delete(authorize("instructor"), lessonId, lessonsController.deleteLesson);
 
-// Review of a lesson added to an approved course: the owner submits it, an admin decides
+// Review of a lesson in an approved course: the owner submits it (unpublishing a live one first
+// to change it), an admin decides
 router.post(
   "/:lessonId/submit",
   authorize("instructor"),
@@ -39,6 +40,12 @@ router.post(
   authorize("instructor"),
   lessonId,
   lessonReviewController.withdrawLesson,
+);
+router.post(
+  "/:lessonId/unpublish",
+  authorize("instructor"),
+  lessonId,
+  lessonReviewController.unpublishLesson,
 );
 router.post(
   "/:lessonId/approve",

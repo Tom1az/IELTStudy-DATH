@@ -110,7 +110,7 @@ describe("POST /api/v1/quizzes", () => {
     expect(res.body.quiz.kind).toBe("practice");
   });
 
-  it("checks the lesson: someone else's (403), invisible (404), course under review (409)", async () => {
+  it("checks the lesson: someone else's (403), invisible (404), locked (409)", async () => {
     const { instructor, questionIds } = await setUp();
     const { user: other } = await createTestUser({ role: "instructor" });
     const otherApproved = await createTestCourse({
@@ -140,7 +140,11 @@ describe("POST /api/v1/quizzes", () => {
     expect((await send(otherApprovedLesson.lessonId)).status).toBe(403);
     expect((await send(otherDraftLesson.lessonId)).status).toBe(404);
     expect((await send(myInReviewLesson.lessonId)).status).toBe(409);
-    // A live lesson takes a new quiz
+    // A live lesson takes a new quiz once it is unpublished
+    expect((await send(myApprovedLesson.lessonId)).status).toBe(409);
+    await db.orm.public.Lessons.where({ lessonId: myApprovedLesson.lessonId }).update({
+      status: "draft",
+    });
     expect((await send(myApprovedLesson.lessonId)).status).toBe(201);
   });
 
@@ -340,7 +344,7 @@ describe("PATCH /api/v1/quizzes/:quizId", () => {
     expect(res.status).toBe(403);
   });
 
-  it("returns 409 on a course under review, and once learners have attempted it", async () => {
+  it("returns 409 on a live lesson, a course under review, and once learners have attempted it", async () => {
     const live = await setUp("approved");
     const liveQuiz = await createTestQuiz({
       createdById: live.instructor.userId,
@@ -351,7 +355,15 @@ describe("PATCH /api/v1/quizzes/:quizId", () => {
       .patch(`/api/v1/quizzes/${liveQuiz.quizId}`)
       .set("Authorization", authHeader(live.instructor.userId))
       .send({ title: "Changed" });
-    expect(onLive.status).toBe(200);
+    expect(onLive.status).toBe(409);
+    await db.orm.public.Lessons.where({ lessonId: live.lesson.lessonId }).update({
+      status: "draft",
+    });
+    const unpublished = await request(app)
+      .patch(`/api/v1/quizzes/${liveQuiz.quizId}`)
+      .set("Authorization", authHeader(live.instructor.userId))
+      .send({ title: "Changed" });
+    expect(unpublished.status).toBe(200);
 
     const approved = await setUp("pending_review");
     const approvedQuiz = await createTestQuiz({

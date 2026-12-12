@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Eye, Pencil, Plus, Send, Trash2, Undo2, ChevronLeft, Library } from "lucide-react";
 import { ApiError, instructorApi } from "@/lib/api";
-import { isLessonEditable, isLiveLesson, type QuestionInput } from "@/lib/api/instructor";
+import { canSubmitLesson, isLessonEditable, isLiveLesson, type QuestionInput } from "@/lib/api/instructor";
 import { LessonStatusPill } from "./LessonStatusPill";
 import type { BackendLesson, BackendLessonDetail, BackendPassage, BackendQuestion, BackendQuiz } from "@/lib/api/backend-types";
 import { useAsync } from "@/lib/hooks";
@@ -109,20 +109,27 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
   const [bankFor, setBankFor] = useState<{ quiz: BackendQuiz | null } | null>(null);
   const [bankBusy, setBankBusy] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
 
   if (loading && !data) return <PageLoader />;
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
   const { lesson, course, quizzes } = data;
   const editable = isLessonEditable(course, lesson);
-  // A lesson added to a live course is reviewed on its own
-  const newInLiveCourse = course.status === "approved" && lesson.status !== undefined && lesson.status !== "published";
+  // In a live course each lesson is reviewed on its own: a new one, or a live one taken down to change it
+  const inLiveCourse = course.status === "approved";
+  const live = isLiveLesson(course, lesson);
 
-  const review = async (action: "submit" | "withdraw") => {
+  const review = async (action: "submit" | "withdraw" | "unpublish") => {
     setReviewBusy(true);
     try {
       if (action === "submit") await instructorApi.submitLesson(lesson.lessonId);
-      else await instructorApi.withdrawLesson(lesson.lessonId);
-      toast(action === "submit" ? "Sent to an admin for review." : "Back to draft. You can edit it again.");
+      else if (action === "withdraw") await instructorApi.withdrawLesson(lesson.lessonId);
+      else await instructorApi.unpublishLesson(lesson.lessonId);
+      toast(
+        action === "submit" ? "Sent to an admin for review."
+          : action === "withdraw" ? "Back to draft. You can edit it again."
+            : "Lesson taken down. Make your changes, then submit it for review.",
+      );
       reload(true);
     } catch (e) {
       toast((e as Error).message, "error");
@@ -145,24 +152,27 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
       <Link href={`/instructor/courses/${course.courseId}`} className="inline-flex items-center gap-1 text-sm font-semibold text-ink-muted hover:text-ink"><ChevronLeft className="h-4 w-4" aria-hidden /> {course.title}</Link>
       <div className="mt-3 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2"><StatusPill tone={lesson.kind === "core" ? "blue" : "violet"}>{lesson.kind}</StatusPill>{newInLiveCourse && <LessonStatusPill status={lesson.status} />}</div>
+          <div className="flex flex-wrap items-center gap-2"><StatusPill tone={lesson.kind === "core" ? "blue" : "violet"}>{lesson.kind}</StatusPill>{inLiveCourse && <LessonStatusPill status={lesson.status} showLive />}</div>
           <h1 className="mt-2 text-[32px] font-extrabold leading-tight">{lesson.title}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/learn/${course.courseId}/${lesson.lessonId}`} className="btn-outline"><Eye className="h-4 w-4" /> Preview</Link>
-          {newInLiveCourse && (lesson.status === "draft" || lesson.status === "rejected") && (
+          {live && (
+            <button className="btn-primary" disabled={reviewBusy} onClick={() => setConfirmUnpublish(true)}><Pencil className="h-4 w-4" /> Edit lesson</button>
+          )}
+          {canSubmitLesson(course, lesson) && (
             <button className="btn-primary" disabled={reviewBusy} onClick={() => review("submit")}>{reviewBusy ? <Spinner className="h-4 w-4" /> : <Send className="h-4 w-4" />} Submit for review</button>
           )}
-          {newInLiveCourse && lesson.status === "pending_review" && (
+          {inLiveCourse && lesson.status === "pending_review" && (
             <button className="btn-outline" disabled={reviewBusy} onClick={() => review("withdraw")}><Undo2 className="h-4 w-4" /> Withdraw to edit</button>
           )}
         </div>
       </div>
       {lesson.status === "rejected" && lesson.reviewFeedback && <Alert tone="error" className="mt-4"><strong>Changes requested:</strong> {lesson.reviewFeedback}</Alert>}
-      {newInLiveCourse && lesson.status === "draft" && <Alert tone="info" className="mt-4">A new lesson in a live course. Learners can&apos;t see it yet: add its content, recordings, videos and quiz, then submit it for an admin to review.</Alert>}
-      {newInLiveCourse && lesson.status === "pending_review" && <Alert tone="info" className="mt-4">Waiting for an admin to review it, so it is locked. Withdraw it if you need to change something.</Alert>}
-      {isLiveLesson(course, lesson) && <Alert tone="info" className="mt-4">This lesson is live: changes reach learners as soon as you save, and admins are told. Questions learners have answered and quizzes they have taken can&apos;t change.</Alert>}
-      {!editable && !newInLiveCourse && <Alert tone="info" className="mt-4">{course.status === "pending_review" ? "The course is waiting for review, so this lesson is locked. Withdraw the course to draft to edit it." : "The course is archived, so this lesson can't change."}</Alert>}
+      {inLiveCourse && lesson.status === "draft" && <Alert tone="info" className="mt-4">Learners can&apos;t see this lesson. Add or change its content, recordings, videos and quiz, then submit it for an admin to review.</Alert>}
+      {inLiveCourse && lesson.status === "pending_review" && <Alert tone="info" className="mt-4">Waiting for an admin to review it, so it is locked. Withdraw it if you need to change something.</Alert>}
+      {live && <Alert tone="info" className="mt-4">This lesson is live, so it is locked. Choose Edit lesson to change it: learners can&apos;t open it until an admin approves your changes.</Alert>}
+      {!editable && !inLiveCourse && <Alert tone="info" className="mt-4">{course.status === "pending_review" ? "The course is waiting for review, so this lesson is locked. Withdraw the course to draft to edit it." : "The course is archived, so this lesson can't change."}</Alert>}
 
       <h2 className="mb-3 mt-8 text-2xl font-extrabold">Lesson content</h2>
       <ContentForm key={`${lesson.title}-${lesson.skills.length}-${lesson.kind}`} lesson={lesson} editable={editable} onSaved={() => reload(true)} />
@@ -257,6 +267,9 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
           }} />
       )}
       {questionForm && <QuestionForm question={questionForm.question} passages={lesson.passages} onClose={() => setQuestionForm(null)} onSave={saveQuestion} />}
+      <ConfirmDialog open={confirmUnpublish} onClose={() => setConfirmUnpublish(false)} title="Edit this live lesson?" confirmLabel="Unpublish and edit"
+        onConfirm={() => { setConfirmUnpublish(false); review("unpublish"); }}
+        body={<>The lesson is taken down while you change it: learners can&apos;t open it until you submit it and an admin approves the changes. Their progress is kept.</>} />
       <ConfirmDialog open={!!deletingPassage} onClose={() => setDeletingPassage(null)} danger title="Delete this passage?" confirmLabel="Delete"
         onConfirm={async () => {
           const p = deletingPassage!;

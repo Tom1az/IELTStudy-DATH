@@ -178,7 +178,7 @@ export const assertCanUsePassage = async (passageId: number, user: PublicUser) =
 
 // Locked content (docs/ERD.md): a question can't change or be deleted
 // 1. once learners have answered it, so past grades and the BKT response logs stay consistent;
-// 2. while a quiz in a course that isn't draft or rejected uses it. The diagnostic belongs to
+// 2. while a quiz of a locked lesson uses it (courses.service, assertEditable). The diagnostic belongs to
 //    no course, so only rule 1 locks its questions.
 export const assertQuestionEditable = async (questionId: number) => {
   const response = await orm.QuestionResponses.where({ questionId }).first();
@@ -209,16 +209,21 @@ export const assertQuestionEditable = async (questionId: number) => {
   ).all();
   const statusOf = new Map(courses.map((c) => [c.courseId, c.status]));
   // Locked while any lesson using it is locked (courses.service, assertEditable): its course is
-  // waiting for review or archived, or the lesson itself waits for review
-  const locked = lessons.some((lesson) => {
+  // waiting for review or archived, or the lesson is live or waits for review
+  const lockedBy = lessons.find((lesson) => {
     const status = statusOf.get(lesson.courseId)!;
     if (EDITABLE_STATUSES.includes(status)) return false;
-    return !(status === "approved" && lesson.status !== "pending_review");
+    return !(status === "approved" && (lesson.status === "draft" || lesson.status === "rejected"));
   });
-  if (locked) {
+  if (lockedBy) {
+    const status = statusOf.get(lockedBy.courseId)!;
     throw httpError(
       409,
-      "A quiz in a course that is waiting for review or archived uses this question",
+      status === "approved"
+        ? lockedBy.status === "published"
+          ? "A live lesson uses this question. Unpublish that lesson to edit it"
+          : "A lesson waiting for review uses this question"
+        : "A quiz in a course that is waiting for review or archived uses this question",
     );
   }
 };

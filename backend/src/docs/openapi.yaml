@@ -14,10 +14,11 @@ info:
     they review and archive courses and edit passages, questions and quizzes, but they don't edit or submit an instructor's course or lessons.
 
     **Locked content.** Content inside a course (lessons, passages, quizzes, and the questions those quizzes use)
-    can change while the course is `draft`, `rejected` or `approved` (live). Edits to a live course reach learners at
-    once, and admins get a `course.live_edit` notification (at most one per course an hour). Content is locked while an
-    admin reviews it (a `pending_review` course, or a new lesson in a live course waiting for review) and once the course
-    is archived; a live lesson can't be deleted. Questions learners have answered and quizzes they have attempted can't
+    can change while the course is `draft` or `rejected`. In a live (`approved`) course the course details can change
+    (admins get a `course.live_edit` notification, at most one per course an hour), but a lesson only while it is `draft`
+    or `rejected`: to change a published lesson, unpublish it (`POST /lessons/{lessonId}/unpublish`), edit it and submit
+    it, and learners see it again once an admin approves. Content is locked while an admin reviews it and once the course
+    is archived; a lesson learners of a live course have studied can't be deleted. Questions learners have answered and quizzes they have attempted can't
     be edited or deleted at all, so past grades and the response logs that BKT learns from stay consistent. All of
     these return 409.
 
@@ -1082,7 +1083,7 @@ paths:
       tags: [Lessons]
       operationId: deleteLesson
       summary: Delete a lesson
-      description: "Roles: owner. Only while the course is `draft` or `rejected`, and only if no learner has attempted its quizzes (409 otherwise)."
+      description: "Roles: owner. While the course is `draft` or `rejected`, or the lesson is `draft` or `rejected` in a live course that no learner has studied it in, and only if no learner has attempted its quizzes (409 otherwise)."
       responses:
         "200": { $ref: "#/components/responses/Message" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1096,7 +1097,7 @@ paths:
     post:
       tags: [Lessons]
       operationId: submitLesson
-      summary: Submit a lesson added to an approved course
+      summary: Submit a new or unpublished lesson of an approved course
       description: |
         Roles: instructor (the course's owner). `draft` | `rejected` → `pending_review`. Only in an approved course
         (otherwise the whole course is submitted), and the lesson needs text, a passage or a quiz. While it waits, it
@@ -1123,6 +1124,28 @@ paths:
       responses:
         "200":
           description: Lesson withdrawn
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LessonResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /lessons/{lessonId}/unpublish:
+    parameters:
+      - $ref: "#/components/parameters/LessonId"
+    post:
+      tags: [Lessons]
+      operationId: unpublishLesson
+      summary: Unpublish a live lesson to change it
+      description: |
+        Roles: instructor (the course's owner). `published` → `draft`, only in an approved course. Learners stop seeing
+        the lesson (their progress and attempts are kept) until it is submitted and an admin approves it again; they are
+        then told it was updated.
+      responses:
+        "200":
+          description: Lesson unpublished
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LessonResult" }
@@ -3884,7 +3907,7 @@ components:
             `lesson.approved` and `lesson.rejected` (to the instructor, for a lesson added to an approved course),
             `comment.reply` (to the parent comment's author and everyone who replied in the thread before), `comment.new` (to the course's instructor, for a
             new top-level comment on one of their lessons), `course.live_edit` (to admins, when an instructor edits a live
-            course), `report.handled` (to the reporter).
+            course's details), `report.handled` (to the reporter).
         title: { type: string }
         body: { type: [string, "null"] }
         link:
