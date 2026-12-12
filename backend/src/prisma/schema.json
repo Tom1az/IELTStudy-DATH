@@ -2258,6 +2258,13 @@
                   "kind": "scalar"
                 }
               },
+              "questionIds": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
               "quizId": {
                 "nullable": false,
                 "type": {
@@ -2340,6 +2347,9 @@
                 },
                 "maxScore": {
                   "column": "max_score"
+                },
+                "questionIds": {
+                  "column": "question_ids"
                 },
                 "quizId": {
                   "column": "quiz_id"
@@ -5013,6 +5023,11 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
+                "question_ids": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "nullable": true
+                },
                 "quiz_id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -5954,7 +5969,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b6ff7cdb3dca2c028fbd8524d5b51f310b942003070ee7c5415cb581fbcb96ab"
+    "storageHash": "1ed893c04c3ae770988f9892e614ac834914fea2e4460d2d1a53cf72a86fb142"
   },
   "execution": {
     "executionHash": "f66a20028e561bf574919eabc35b047d99b89d899a97b69c64b104eacd6c9f34",

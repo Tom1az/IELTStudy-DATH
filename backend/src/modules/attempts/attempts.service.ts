@@ -13,7 +13,7 @@ import { lockLearner } from "../adaptive/learner-lock.ts";
 import type { Tx } from "../adaptive/learner-lock.ts";
 import { notify } from "../community/notifications.service.ts";
 import type { Json } from "../questions/questions.service.ts";
-import { loadQuizQuestions } from "../quizzes/quiz-views.ts";
+import { loadAttemptQuestions, loadQuizQuestions } from "../quizzes/quiz-views.ts";
 import type { QuestionRow } from "../quizzes/quiz-views.ts";
 import { findVisibleQuiz } from "../quizzes/quizzes.service.ts";
 import { generateRecommendationRows } from "../adaptive/recommender.service.ts";
@@ -50,6 +50,8 @@ type OpenAttempt = {
   startedAt: Temporal.Instant;
   completedAt: Temporal.Instant | null;
   draftAnswers?: Json | null;
+  // The quiz's questions when the attempt started (quiz-views, attemptQuestionIds)
+  questionIds: Json | null;
 };
 
 // A submit that arrives this many seconds after the time limit is still treated as on time.
@@ -84,8 +86,9 @@ const gradeResponses = (
   return { graded, totalScore };
 };
 
-const questionMap = async (quizId: number) => {
-  const questions = await loadQuizQuestions(quizId);
+// The attempt's questions: the quiz's as they were when it started
+const questionMap = async (attempt: OpenAttempt) => {
+  const questions = await loadAttemptQuestions(attempt);
   return { questions, byId: new Map(questions.map((q) => [q.questionId, q])) };
 };
 
@@ -136,7 +139,7 @@ const finishAttempt = (
 // Grades the autosaved answers of an attempt, the way the time limit close does (answers that no
 // longer fit their question are left out)
 const gradeDraft = async (attempt: OpenAttempt, draftAnswers: Json | null | undefined) => {
-  const { questions, byId } = await questionMap(attempt.quizId);
+  const { questions, byId } = await questionMap(attempt);
   const saved = Object.entries(readDraft(draftAnswers))
     .map(([questionId, value]) => ({ questionId: Number(questionId), ...value }))
     .filter((s) => byId.has(s.questionId))
@@ -232,7 +235,7 @@ export const closeAttemptIfTimeIsUp = async (attempt: OpenAttempt) => {
   }
 
   const row = await orm.QuizAttempts.first({ attemptId: attempt.attemptId });
-  const { questions, byId } = await questionMap(attempt.quizId);
+  const { questions, byId } = await questionMap(attempt);
   const onTime = Object.entries(readDraft(row?.draftAnswers))
     .map(([questionId, saved]) => ({ questionId: Number(questionId), ...saved }))
     .filter((saved) => Date.parse(saved.savedAt) <= lastAcceptedMs && byId.has(saved.questionId))
@@ -331,6 +334,7 @@ export const startOrResumeAttempt = async (quizId: number, user: PublicUser) => 
       totalScore: null,
       maxScore: questions.length,
       masteryChanges: null,
+      questionIds: questions.map((question) => question.questionId),
     });
     return { attempt, quiz, created: true };
   } catch (err) {
@@ -353,11 +357,11 @@ export const submitAttempt = async (attempt: OpenAttempt, responses: SubmittedRe
     throw httpError(409, "This attempt has already been submitted");
   }
 
-  const { questions, byId } = await questionMap(attempt.quizId);
+  const { questions, byId } = await questionMap(attempt);
   const { graded, totalScore } = gradeResponses(byId, responses);
 
-  // maxScore is recounted so total_score <= max_score holds even if a question was removed
-  // from the quiz while the attempt was open
+  // maxScore is recounted so total_score <= max_score holds even if a question was deleted
+  // while the attempt was open
   const closed = await finishAttempt(attempt, graded, {
     completedAt: Temporal.Now.instant(),
     totalScore,
@@ -388,7 +392,7 @@ export const saveDraftAnswers = async (
     throw httpError(409, "Time is up: this attempt was closed");
   }
 
-  const { byId } = await questionMap(attempt.quizId);
+  const { byId } = await questionMap(attempt);
   for (const response of responses) {
     const question = byId.get(response.questionId);
     if (!question) {
