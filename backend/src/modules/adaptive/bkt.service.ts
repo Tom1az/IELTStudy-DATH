@@ -215,10 +215,14 @@ export const applyAttemptMastery = async (
     .orderBy((r) => r.attemptOrder.asc())
     .all();
   if (responses.length === 0) return [];
-  const quizQuestions = await orm.QuizQuestions.where({ quizId: quiz.quizId })
-    .orderBy((qq) => qq.orderIndex.asc())
-    .all();
-  const questionIds = quizQuestions.map((qq) => qq.questionId);
+  // The quiz's questions when the attempt started (null on attempts from before that was kept)
+  const questionIds = Array.isArray(attempt.questionIds)
+    ? (attempt.questionIds as number[])
+    : (
+        await orm.QuizQuestions.where({ quizId: quiz.quizId })
+          .orderBy((qq) => qq.orderIndex.asc())
+          .all()
+      ).map((qq) => qq.questionId);
   if (questionIds.length === 0) return [];
 
   // 2. The skills, the Q-matrix of these questions and the learner's current mastery

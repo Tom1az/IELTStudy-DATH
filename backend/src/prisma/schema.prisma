@@ -282,6 +282,10 @@ model QuizAttempts {
   // Autosave: { "<questionId>": { answer, savedAt } }. Graded on submit or when the time limit closes the attempt.
   draftAnswers   Jsonb?               @map("draft_answers")
   draftSavedAt   DateTime?            @map("draft_saved_at")
+  // The quiz's question ids, in order, when the attempt started: grading, the review and BKT use
+  // them, so a quiz changed later (in an unpublished lesson) doesn't rewrite past attempts.
+  // Null on attempts from before this column; filled from the quiz before the quiz changes.
+  questionIds    Jsonb?               @map("question_ids")
   user           Users                @relation(fields: [userId], references: [userId], onDelete: Cascade, index: false)
   quiz           Quizzes              @relation(fields: [quizId], references: [quizId])
 
