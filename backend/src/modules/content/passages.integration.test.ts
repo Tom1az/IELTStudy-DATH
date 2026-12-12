@@ -94,18 +94,54 @@ describe("POST /api/v1/passages", () => {
     expect(byAdmin.body.passage.lessonId).toBeNull();
   });
 
-  it("refuses someone else's lesson (403), an approved course (409) and learners (403)", async () => {
+  it("refuses someone else's lesson (403), a course in review (409), a live lesson (409) and learners (403)", async () => {
     const { user: owner } = await createTestUser({ role: "instructor" });
     const { user: other } = await createTestUser({ role: "instructor" });
     const { user: learner } = await createTestUser();
-    const approved = await createTestCourse({ instructorId: owner.userId, status: "approved" });
-    const lesson = await createTestLesson({ courseId: approved.courseId });
+    const { user: admin } = await createTestUser({ role: "admin" });
+    const inReview = await createTestCourse({
+      instructorId: owner.userId,
+      status: "pending_review",
+    });
+    const lesson = await createTestLesson({ courseId: inReview.courseId });
     const body = { lessonId: lesson.lessonId, type: "reading_text", content: "Text" };
+
+    // In a live (approved) course a published lesson is locked until it is unpublished
+    const live = await createTestCourse({ instructorId: owner.userId, status: "approved" });
+    const liveLesson = await createTestLesson({ courseId: live.courseId });
+    const toLive = await request(app)
+      .post("/api/v1/passages")
+      .set("Authorization", authHeader(owner.userId))
+      .send({ ...body, lessonId: liveLesson.lessonId });
+    expect(toLive.status).toBe(409);
+    const beingChanged = await createTestLesson({ courseId: live.courseId, orderIndex: 1 });
+    await request(app)
+      .post(`/api/v1/lessons/${beingChanged.lessonId}/unpublish`)
+      .set("Authorization", authHeader(owner.userId));
+    const added = await request(app)
+      .post("/api/v1/passages")
+      .set("Authorization", authHeader(owner.userId))
+      .send({ ...body, lessonId: beingChanged.lessonId });
+    expect(added.status).toBe(201);
+
+    // The course details stay editable while live, and admins hear of it once an hour
+    for (let i = 0; i < 2; i++) {
+      const renamed = await request(app)
+        .patch(`/api/v1/courses/${live.courseId}`)
+        .set("Authorization", authHeader(owner.userId))
+        .send({ title: `Live course ${i}` });
+      expect(renamed.status).toBe(200);
+    }
+    const notes = (await db.orm.public.Notifications.where({ userId: admin.userId }).all()).filter(
+      (n) => n.type === "course.live_edit",
+    );
+    expect(notes).toHaveLength(1); // two saves, one notification
+    expect(notes[0].link).toBe(`/admin/courses/${live.courseId}`);
 
     const byOther = await request(app)
       .post("/api/v1/passages")
       .set("Authorization", authHeader(other.userId))
-      .send(body);
+      .send({ ...body, lessonId: liveLesson.lessonId });
     expect(byOther.status).toBe(403);
 
     const locked = await request(app)
@@ -117,7 +153,7 @@ describe("POST /api/v1/passages", () => {
     const byLearner = await request(app)
       .post("/api/v1/passages")
       .set("Authorization", authHeader(learner.userId))
-      .send(body);
+      .send({ ...body, lessonId: liveLesson.lessonId });
     expect(byLearner.status).toBe(403);
   });
 });
@@ -173,6 +209,17 @@ describe("PATCH and DELETE /api/v1/passages/:passageId", () => {
       .send({ lessonId: lesson.lessonId, type: "video", mediaPath: "missing/lecture.mp4" });
     expect(neverUploaded.status).toBe(201);
     expect(neverUploaded.body.passage.mediaUrl).toBeNull();
+  });
+
+  it("serves seed media from the frontend instead of signing it", async () => {
+    const { instructor, lesson } = await setUpLesson();
+
+    const res = await request(app)
+      .post("/api/v1/passages")
+      .set("Authorization", authHeader(instructor.userId))
+      .send({ lessonId: lesson.lessonId, type: "video", mediaPath: "seed/lessons/tfng.mp4" });
+    expect(res.status).toBe(201);
+    expect(res.body.passage.mediaUrl).toBe("/media/seed/lessons/tfng.mp4");
   });
 
   it("returns 403 to another instructor and lets an admin read it", async () => {

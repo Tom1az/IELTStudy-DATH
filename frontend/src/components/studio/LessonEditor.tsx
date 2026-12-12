@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Send, Trash2, Undo2, ChevronLeft, Library } from "lucide-react";
 import { ApiError, instructorApi } from "@/lib/api";
-import { isEditable, type QuestionInput } from "@/lib/api/instructor";
+import { canSubmitLesson, isLessonEditable, isLiveLesson, type QuestionInput } from "@/lib/api/instructor";
+import { LessonStatusPill } from "./LessonStatusPill";
 import type { BackendLesson, BackendLessonDetail, BackendPassage, BackendQuestion, BackendQuiz } from "@/lib/api/backend-types";
 import { useAsync } from "@/lib/hooks";
 import { Alert, ConfirmDialog, ErrorState, PageLoader, Select, Spinner, StatusPill, TextArea, TextInput, useToast } from "@/components/ui";
 import { SkillPicker } from "@/components/studio/SkillPicker";
 import { PassageForm } from "./PassageForm";
 import { QuestionForm } from "./QuestionForm";
+import { QuestionPicker } from "./QuestionPicker";
+import { LessonDiscussion } from "@/components/community/LessonDiscussion";
 
 const TYPE_LABEL = {
   multiple_choice: "Multiple choice",
@@ -102,11 +105,38 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
   // Which question is open in the form, and in which quiz (null quiz = the lesson's first question)
   const [questionForm, setQuestionForm] = useState<{ quiz: BackendQuiz | null; question: BackendQuestion | null } | null>(null);
   const [deletingQuestion, setDeletingQuestion] = useState<{ quiz: BackendQuiz; question: BackendQuestion } | null>(null);
+  // Picking questions from the bank for a quiz (null quiz = the lesson has none yet)
+  const [bankFor, setBankFor] = useState<{ quiz: BackendQuiz | null } | null>(null);
+  const [bankBusy, setBankBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
 
   if (loading && !data) return <PageLoader />;
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
   const { lesson, course, quizzes } = data;
-  const editable = isEditable(course);
+  const editable = isLessonEditable(course, lesson);
+  // In a live course each lesson is reviewed on its own: a new one, or a live one taken down to change it
+  const inLiveCourse = course.status === "approved";
+  const live = isLiveLesson(course, lesson);
+
+  const review = async (action: "submit" | "withdraw" | "unpublish") => {
+    setReviewBusy(true);
+    try {
+      if (action === "submit") await instructorApi.submitLesson(lesson.lessonId);
+      else if (action === "withdraw") await instructorApi.withdrawLesson(lesson.lessonId);
+      else await instructorApi.unpublishLesson(lesson.lessonId);
+      toast(
+        action === "submit" ? "Sent to an admin for review."
+          : action === "withdraw" ? "Back to draft. You can edit it again."
+            : "Lesson taken down. Make your changes, then submit it for review.",
+      );
+      reload(true);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setReviewBusy(false);
+    }
+  };
 
   const saveQuestion = async (input: QuestionInput) => {
     if (!questionForm) return;
@@ -119,15 +149,30 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href={`/instructor/courses/${course.courseId}`} className="text-sm font-semibold text-ink-muted hover:text-ink">← {course.title}</Link>
+      <Link href={`/instructor/courses/${course.courseId}`} className="inline-flex items-center gap-1 text-sm font-semibold text-ink-muted hover:text-ink"><ChevronLeft className="h-4 w-4" aria-hidden /> {course.title}</Link>
       <div className="mt-3 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <StatusPill tone={lesson.kind === "core" ? "blue" : "violet"}>{lesson.kind}</StatusPill>
+          <div className="flex flex-wrap items-center gap-2"><StatusPill tone={lesson.kind === "core" ? "blue" : "violet"}>{lesson.kind}</StatusPill>{inLiveCourse && <LessonStatusPill status={lesson.status} showLive />}</div>
           <h1 className="mt-2 text-[32px] font-extrabold leading-tight">{lesson.title}</h1>
         </div>
-        <Link href={`/learn/${course.courseId}/${lesson.lessonId}`} className="btn-outline"><Eye className="h-4 w-4" /> Preview</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/learn/${course.courseId}/${lesson.lessonId}`} className="btn-outline"><Eye className="h-4 w-4" /> Preview</Link>
+          {live && (
+            <button className="btn-primary" disabled={reviewBusy} onClick={() => setConfirmUnpublish(true)}><Pencil className="h-4 w-4" /> Edit lesson</button>
+          )}
+          {canSubmitLesson(course, lesson) && (
+            <button className="btn-primary" disabled={reviewBusy} onClick={() => review("submit")}>{reviewBusy ? <Spinner className="h-4 w-4" /> : <Send className="h-4 w-4" />} Submit for review</button>
+          )}
+          {inLiveCourse && lesson.status === "pending_review" && (
+            <button className="btn-outline" disabled={reviewBusy} onClick={() => review("withdraw")}><Undo2 className="h-4 w-4" /> Withdraw to edit</button>
+          )}
+        </div>
       </div>
-      {!editable && <Alert tone="info" className="mt-4">The course isn&apos;t a draft, so this lesson is locked. Withdraw the course to draft to edit it.</Alert>}
+      {lesson.status === "rejected" && lesson.reviewFeedback && <Alert tone="error" className="mt-4"><strong>Changes requested:</strong> {lesson.reviewFeedback}</Alert>}
+      {inLiveCourse && lesson.status === "draft" && <Alert tone="info" className="mt-4">Learners can&apos;t see this lesson. Add or change its content, recordings, videos and quiz, then submit it for an admin to review.</Alert>}
+      {inLiveCourse && lesson.status === "pending_review" && <Alert tone="info" className="mt-4">Waiting for an admin to review it, so it is locked. Withdraw it if you need to change something.</Alert>}
+      {live && <Alert tone="info" className="mt-4">This lesson is live, so it is locked. Choose Edit lesson to change it: learners can&apos;t open it until an admin approves your changes.</Alert>}
+      {!editable && !inLiveCourse && <Alert tone="info" className="mt-4">{course.status === "pending_review" ? "The course is waiting for review, so this lesson is locked. Withdraw the course to draft to edit it." : "The course is archived, so this lesson can't change."}</Alert>}
 
       <h2 className="mb-3 mt-8 text-2xl font-extrabold">Lesson content</h2>
       <ContentForm key={`${lesson.title}-${lesson.skills.length}-${lesson.kind}`} lesson={lesson} editable={editable} onSaved={() => reload(true)} />
@@ -159,7 +204,12 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
 
       <div className="mb-3 mt-10 flex items-center justify-between">
         <h2 className="text-2xl font-extrabold">Quiz</h2>
-        {editable && quizzes.length === 0 && <button className="btn-primary btn-sm" onClick={() => setQuestionForm({ quiz: null, question: null })}><Plus className="h-3.5 w-3.5" /> Add the first question</button>}
+        {editable && quizzes.length === 0 && (
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-outline btn-sm" onClick={() => setBankFor({ quiz: null })}><Library className="h-3.5 w-3.5" /> Add from the question bank</button>
+            <button className="btn-primary btn-sm" onClick={() => setQuestionForm({ quiz: null, question: null })}><Plus className="h-3.5 w-3.5" /> Add the first question</button>
+          </div>
+        )}
       </div>
       {quizzes.length === 0 && <p className="card p-5 text-sm text-ink-muted">No quiz yet. The first question you add creates the lesson&apos;s quiz.</p>}
       <div className="space-y-6">
@@ -187,13 +237,39 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
                 </li>
               ))}
             </ol>
-            {editable && <div className="border-t border-line px-5 py-3"><button className="btn-outline btn-sm" onClick={() => setQuestionForm({ quiz, question: null })}><Plus className="h-3.5 w-3.5" /> Add question</button></div>}
+            {editable && (
+              <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
+                <button className="btn-outline btn-sm" onClick={() => setQuestionForm({ quiz, question: null })}><Plus className="h-3.5 w-3.5" /> Add question</button>
+                <button className="btn-outline btn-sm" onClick={() => setBankFor({ quiz })}><Library className="h-3.5 w-3.5" /> Add from the question bank</button>
+              </div>
+            )}
           </section>
         ))}
       </div>
 
+      <LessonDiscussion lessonId={String(lesson.lessonId)} />
+
       {passageForm && <PassageForm lessonId={lesson.lessonId} passage={passageForm === "new" ? null : passageForm} onClose={() => setPassageForm(null)} onSaved={() => { setPassageForm(null); reload(true); }} />}
+      {bankFor && (
+        <QuestionPicker exclude={bankFor.quiz?.questions.map((q) => q.questionId) ?? []} pending={bankBusy} onClose={() => setBankFor(null)}
+          onPick={async (picked) => {
+            setBankBusy(true);
+            try {
+              await instructorApi.addBankQuestions(lesson, bankFor.quiz, picked.map((q) => q.questionId));
+              toast(picked.length === 1 ? "Question added to the quiz." : `${picked.length} questions added to the quiz.`);
+              setBankFor(null);
+              reload(true);
+            } catch (e) {
+              toast((e as Error).message, "error");
+            } finally {
+              setBankBusy(false);
+            }
+          }} />
+      )}
       {questionForm && <QuestionForm question={questionForm.question} passages={lesson.passages} onClose={() => setQuestionForm(null)} onSave={saveQuestion} />}
+      <ConfirmDialog open={confirmUnpublish} onClose={() => setConfirmUnpublish(false)} title="Edit this live lesson?" confirmLabel="Unpublish and edit"
+        onConfirm={() => { setConfirmUnpublish(false); review("unpublish"); }}
+        body={<>The lesson is taken down while you change it: learners can&apos;t open it until you submit it and an admin approves the changes. Their progress is kept.</>} />
       <ConfirmDialog open={!!deletingPassage} onClose={() => setDeletingPassage(null)} danger title="Delete this passage?" confirmLabel="Delete"
         onConfirm={async () => {
           const p = deletingPassage!;

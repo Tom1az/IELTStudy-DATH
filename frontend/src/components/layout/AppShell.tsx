@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, LogOut, Menu, X } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
+import { homeFor, useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui";
 import { NotificationBell } from "@/components/community/NotificationBell";
 import { cx } from "@/lib/format";
@@ -31,7 +31,7 @@ export function AppShell({ section, nav, children }: { section: string; nav: Nav
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="px-5 pb-4 pt-5">
-        <Logo />
+        <Logo href={user ? homeFor(user.role) : "/"} />
         <p className="mt-3 text-[10px] font-bold uppercase tracking-eyebrow text-ink-muted">{section}</p>
       </div>
       <nav className="flex-1 space-y-1.5 px-3" aria-label={section}>
@@ -45,7 +45,7 @@ export function AppShell({ section, nav, children }: { section: string; nav: Nav
         ))}
       </nav>
       <div className="border-t border-line p-3">
-        <Link href="/" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors duration-150 hover:bg-brand-tint hover:text-ink"><ExternalLink className="h-4 w-4" /> View learner site</Link>
+        <Link href="/" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors duration-150 hover:bg-brand-tint hover:text-ink"><ExternalLink className="h-4 w-4" /> Preview learner site</Link>
         <button onClick={() => { logout(); router.push("/"); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors duration-150 hover:bg-brand-tint hover:text-ink"><LogOut className="h-4 w-4" /> Log out</button>
       </div>
     </div>
@@ -66,7 +66,7 @@ export function AppShell({ section, nav, children }: { section: string; nav: Nav
           <div className="ml-auto flex items-center gap-3">
             {user && <NotificationBell />}
             {user && (
-              <Link href="/profile" className="flex items-center gap-2.5 rounded-lg px-1 py-1 transition-opacity hover:opacity-80">
+              <Link href={`${homeFor(user.role)}/account`} aria-label="Your account" className="flex items-center gap-2.5 rounded-lg px-1 py-1 transition-opacity hover:opacity-80">
                 <span className="hidden text-right sm:block"><span className="block text-sm font-semibold leading-tight">{user.name}</span><span className="block text-xs capitalize text-ink-muted">{user.role}</span></span>
                 <Avatar name={user.name} size={36} />
               </Link>

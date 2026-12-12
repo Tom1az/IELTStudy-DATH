@@ -33,15 +33,24 @@ describe("GET /api/v1/skills", () => {
     expect(filtered.body.skills[0].skillId).toBe(writing.skillId);
   });
 
-  it("returns 400 for an unknown category and 401 without a token", async () => {
+  it("returns 400 for an unknown category, lets guests read it, and rejects a bad token", async () => {
     const { user } = await createTestUser();
+    await createTestSkill({ category: "reading" });
 
     const bad = await request(app)
       .get("/api/v1/skills?category=maths")
       .set("Authorization", authHeader(user.userId));
     expect(bad.status).toBe(400);
 
+    // The public catalog needs the taxonomy, so a guest may read it
     const anonymous = await request(app).get("/api/v1/skills");
-    expect(anonymous.status).toBe(401);
+    expect(anonymous.status).toBe(200);
+    expect(anonymous.body.skills).toHaveLength(1);
+
+    // A token that is sent must still be valid: a guest is someone who sends none
+    const badToken = await request(app)
+      .get("/api/v1/skills")
+      .set("Authorization", "Bearer not-a-token");
+    expect(badToken.status).toBe(401);
   });
 });

@@ -5,6 +5,8 @@ import { idSchema, validateBody, validateParams, validateQuery } from "../../sha
 
 import discussionController from "../community/discussion.controller.ts";
 import lessonsController from "./lessons.controller.ts";
+import lessonReviewController from "./lesson-review.controller.ts";
+import { approveInputSchema, rejectInputSchema } from "../courses/courses.schemas.ts";
 import { commentInputSchema, commentListQuerySchema } from "../community/community.schemas.ts";
 import { lessonUpdateSchema, progressInputSchema } from "./lessons.schemas.ts";
 
@@ -24,6 +26,41 @@ router
     lessonsController.updateLesson,
   )
   .delete(authorize("instructor"), lessonId, lessonsController.deleteLesson);
+
+// Review of a lesson in an approved course: the owner submits it (unpublishing a live one first
+// to change it), an admin decides
+router.post(
+  "/:lessonId/submit",
+  authorize("instructor"),
+  lessonId,
+  lessonReviewController.submitLesson,
+);
+router.post(
+  "/:lessonId/withdraw",
+  authorize("instructor"),
+  lessonId,
+  lessonReviewController.withdrawLesson,
+);
+router.post(
+  "/:lessonId/unpublish",
+  authorize("instructor"),
+  lessonId,
+  lessonReviewController.unpublishLesson,
+);
+router.post(
+  "/:lessonId/approve",
+  authorize("admin"),
+  lessonId,
+  validateBody(approveInputSchema),
+  lessonReviewController.approveLesson,
+);
+router.post(
+  "/:lessonId/reject",
+  authorize("admin"),
+  lessonId,
+  validateBody(rejectInputSchema),
+  lessonReviewController.rejectLesson,
+);
 
 router.put(
   "/:lessonId/progress",

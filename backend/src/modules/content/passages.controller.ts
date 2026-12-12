@@ -35,12 +35,13 @@ const findOwnPassage = async (passageId: number, user: PublicUser) => {
   return passage;
 };
 
-// Locked content: a passage inside a lesson changes only while the course is draft or rejected.
-// Diagnostic passages (no lesson) belong to no course, so there is no status to check.
+// Locked content (courses.service, assertEditable). Diagnostic passages (no lesson) belong to no
+// course, so there is no status to check. Returns the lesson and course, if any.
 const assertLessonEditable = async (lessonId: number | null, user: PublicUser) => {
-  if (lessonId === null) return;
-  const { course } = await findVisibleLesson(lessonId, user);
-  assertEditable(course);
+  if (lessonId === null) return null;
+  const found = await findVisibleLesson(lessonId, user);
+  assertEditable(found.course, found.lesson);
+  return found;
 };
 
 const createPassage = async (req: Request, res: Response) => {
@@ -67,11 +68,11 @@ const createPassage = async (req: Request, res: Response) => {
       throw httpError(403, "Instructors must attach a passage to one of their lessons");
     }
   } else {
-    const { course } = await findVisibleLesson(lessonId, user);
+    const { course, lesson } = await findVisibleLesson(lessonId, user);
     if (user.role !== "admin" && !isCourseOwner(course, user)) {
       throw httpError(403, "You can only add passages to your own lessons");
     }
-    assertEditable(course);
+    assertEditable(course, lesson);
   }
 
   assertHasPayload(type, content ?? null, mediaPath ?? null);
@@ -168,7 +169,6 @@ const deletePassage = async (req: Request, res: Response) => {
   }
 
   await orm.PassagesMedia.where({ passageId: passage.passageId }).delete();
-
   return res.status(200).json({ message: "Passage deleted" });
 };
 

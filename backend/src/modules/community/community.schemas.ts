@@ -7,6 +7,12 @@ export const commentListQuerySchema = Joi.object().keys({
   ...pageQuery,
 });
 
+export const discussionInboxQuerySchema = Joi.object().keys({
+  status: Joi.string().valid("unanswered", "all").default("unanswered"),
+  courseId: Joi.number().integer().positive(),
+  ...pageQuery,
+});
+
 export const commentInputSchema = Joi.object().keys({
   body: Joi.string().trim().min(1).max(2000).required(),
   parentId: Joi.number().integer().positive().allow(null),

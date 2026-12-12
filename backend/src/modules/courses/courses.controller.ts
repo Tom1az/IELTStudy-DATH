@@ -8,6 +8,7 @@ import { buildCourse, buildCourses, buildEnrollments } from "./course-views.ts";
 import {
   assertCourseOwner,
   assertEditable,
+  noteLiveEdit,
   changeCourseStatus,
   findVisibleCourse,
   isCourseOwner,
@@ -52,7 +53,7 @@ const countCourses = async (filtered: ReturnType<typeof courseFilter>) => {
   return count;
 };
 
-// The approved courses, one page at a time, oldest course first
+// The approved courses, one page at a time, oldest course first. Guests may read it too.
 const listCatalog = async (req: Request, res: Response) => {
   const { level, q, ...paging }: { level?: CourseLevel; q?: string } & PageQuery = req.value!.query;
 
@@ -68,7 +69,7 @@ const listCatalog = async (req: Request, res: Response) => {
   ]);
 
   return res.status(200).json({
-    courses: await buildCourses(rows, req.user!),
+    courses: await buildCourses(rows, req.user),
     ...pageMeta(total, paging),
     message: "Approved courses",
   });
@@ -130,11 +131,12 @@ const createCourse = async (req: Request, res: Response) => {
   });
 };
 
+// Guests (no req.user) get approved courses only
 const getCourse = async (req: Request, res: Response) => {
-  const course = await findVisibleCourse(req.value!.params!.courseId, req.user!);
+  const course = await findVisibleCourse(req.value!.params!.courseId, req.user);
 
   return res.status(200).json({
-    course: await buildCourse(course, req.user!),
+    course: await buildCourse(course, req.user),
     message: "Course",
   });
 };
@@ -160,6 +162,7 @@ const updateCourse = async (req: Request, res: Response) => {
   if (!updated) {
     throw httpError(404, "Course not found");
   }
+  await noteLiveEdit(course, req.user!, "the course details");
 
   return res.status(200).json({
     course: await buildCourse(updated, req.user!),
@@ -245,6 +248,11 @@ const approveCourse = async (req: Request, res: Response) => {
     },
     "Only courses waiting for review can be approved",
     async (orm, approved) => {
+      // The admin reviewed the whole course, so every lesson in it goes live
+      await orm.Lessons.where((l) =>
+        and(l.courseId.eq(approved.courseId), l.status.neq("published")),
+      ).updateAndCount({ status: "published", reviewFeedback: null });
+
       // When was it last approved? Read before this approval's own audit entry is written.
       const previous = await orm.AdminAuditLogs.where((a) =>
         and(a.action.eq(varchar<64>("course.approve")), a.targetId.eq(approved.courseId)),

@@ -44,7 +44,13 @@ test("role-based access: a learner cannot open admin or studio pages", async ({ 
   await expect(page).toHaveURL(/my-learning/);
 });
 
-test("logged-out visitors are asked to log in to see the catalog", async ({ page }) => {
+test("logged-out visitors browse the catalog and are sent to sign up to enrol", async ({ page }) => {
   await page.goto("/courses");
-  await expect(page.getByText("Log in to see the courses")).toBeVisible();
+  await page.getByRole("link", { name: "View syllabus" }).first().click();
+  await expect(page).toHaveURL(/\/courses\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Syllabus" })).toBeVisible();
+  // No "Only learner accounts" note for a visitor: enrolling starts with sign-up
+  await expect(page.getByText("Only learner accounts can enroll.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Enroll in this course" }).click();
+  await expect(page).toHaveURL(/\/register\?next=%2Fcourses%2F\d+|\/register\?next=\/courses\/\d+/);
 });

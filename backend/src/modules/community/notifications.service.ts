@@ -16,6 +16,10 @@ export type NotificationType =
   | "attempt.feedback"
   | "attempt.time_up"
   | "comment.reply"
+  | "comment.new"
+  | "lesson.approved"
+  | "lesson.rejected"
+  | "course.live_edit"
   | "report.handled";
 
 export type NotificationInput = {

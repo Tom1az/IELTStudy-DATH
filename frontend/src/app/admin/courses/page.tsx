@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Archive, CheckCircle2, Eye, Search, XCircle } from "lucide-react";
+import { Archive, CheckCircle2, ClipboardList, Search, XCircle } from "lucide-react";
 import { adminApi, ApiError } from "@/lib/api";
 import type { AdminCourse } from "@/lib/api";
 import { SKILL_CATEGORIES } from "@/lib/types";
@@ -32,8 +32,10 @@ function AdminCoursesInner() {
 
   // The review queue (all of it) and one page of every course, both from the backend
   const queue = useAsync(() => adminApi.courses({ status: "pending_review", pageSize: 100 }), []);
+  // New or changed lessons in courses that are already live
+  const lessonQueue = useAsync(() => adminApi.pendingLessons(), []);
   const { data: all, error, loading, reload: reloadAll } = useAsync(() => adminApi.courses({ q: dq, page, pageSize: 10 }), [dq, page]);
-  const reload = (silent?: boolean) => { queue.reload(silent); reloadAll(silent); };
+  const reload = (silent?: boolean) => { queue.reload(silent); lessonQueue.reload(silent); reloadAll(silent); };
   const [review, setReview] = useState<{ course: AdminCourse; decision: "approve" | "reject" } | null>(null);
   const [feedback, setFeedback] = useState("");
   const [err, setErr] = useState<string>();
@@ -75,7 +77,7 @@ function AdminCoursesInner() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader eyebrow="Admin" title="Courses & review">Instructors submit courses for review. Approving puts the course in the catalog; rejecting sends your feedback to the instructor.</PageHeader>
+      <PageHeader eyebrow="Admin" title="Courses & review">Instructors submit new courses, and new or changed lessons for courses that are already live. Open a review to read each lesson, play its recordings and videos, and check every quiz answer before you decide.</PageHeader>
 
       <h2 className="mb-3 text-xl font-extrabold">Waiting for review ({waiting.length})</h2>
       {waiting.length === 0 ? <div className="card"><EmptyState title="Review queue is empty" /></div> : (
@@ -89,13 +91,28 @@ function AdminCoursesInner() {
                 <div className="mt-2 flex flex-wrap gap-1.5">{SKILL_CATEGORIES.filter((s) => c.skillCounts[s]).map((s) => <span key={s} className={cx("pill", SKILL_META[s].chip)}>{SKILL_META[s].label} · {c.skillCounts[s]}</span>)}</div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Link href={`/courses/${c.id}`} className="btn-outline btn-sm"><Eye className="h-3.5 w-3.5" /> Preview</Link>
+                <Link href={`/admin/courses/${c.id}`} className="btn-outline btn-sm"><ClipboardList className="h-3.5 w-3.5" /> Review lessons</Link>
                 <button className="btn-ghost btn-sm text-danger" onClick={() => { setReview({ course: c, decision: "reject" }); setFeedback(""); }}><XCircle className="h-3.5 w-3.5" /> Request changes</button>
                 <button className="btn-primary btn-sm" onClick={() => { setReview({ course: c, decision: "approve" }); setFeedback(""); }}><CheckCircle2 className="h-3.5 w-3.5" /> Approve</button>
               </div>
             </article>
           ))}
         </div>
+      )}
+
+      <h2 className="mb-3 mt-10 text-xl font-extrabold">Lessons in live courses ({lessonQueue.data?.length ?? 0})</h2>
+      {!lessonQueue.data || lessonQueue.data.length === 0 ? <div className="card"><EmptyState title="No lessons waiting" /></div> : (
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+          {lessonQueue.data.map((l) => (
+            <li key={l.id} className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-ink-muted">{l.courseTitle} · by {l.instructorName ?? "unknown"}{l.submittedAt ? ` · submitted ${timeAgo(l.submittedAt)}` : ""}</p>
+                <p className="mt-0.5 font-semibold">{l.title} <span className="text-xs font-normal text-ink-muted">({l.kind})</span></p>
+              </div>
+              <Link href={`/admin/courses/${l.courseId}?lesson=${l.id}`} className="btn-primary btn-sm"><ClipboardList className="h-3.5 w-3.5" /> Review lesson</Link>
+            </li>
+          ))}
+        </ul>
       )}
 
       <div className="mb-3 mt-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -109,7 +126,7 @@ function AdminCoursesInner() {
             {all.items.length === 0 && <tr><td colSpan={6}><EmptyState title="No courses match" /></td></tr>}
             {all.items.map((c) => (
               <tr key={c.id}>
-                <td><p className="font-semibold">{c.title}</p><p className="text-xs text-ink-muted">Level {c.level} · {c.levelName}</p></td>
+                <td><Link href={`/admin/courses/${c.id}`} className="font-semibold hover:text-brand hover:underline">{c.title}</Link><p className="text-xs text-ink-muted">Level {c.level} · {c.levelName}</p></td>
                 <td>{c.instructorName}</td>
                 <td><CourseStatusPill status={c.status} /></td>
                 <td>{c.lessonCount}</td>

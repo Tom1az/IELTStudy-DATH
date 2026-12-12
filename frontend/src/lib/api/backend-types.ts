@@ -81,12 +81,18 @@ export interface BackendLessonProgress {
 }
 
 /** `Lesson` schema: the items of `GET /courses/:id/lessons`. `progress` and `locked` are only sent to learners. */
+export type BackendLessonStatus = "published" | "draft" | "pending_review" | "rejected";
+
 export interface BackendLesson {
   lessonId: number;
   courseId: number;
   title: string;
   kind: "core" | "remedial";
   orderIndex: number;
+  /** A lesson added to an approved course is reviewed on its own; learners only get "published". */
+  status?: BackendLessonStatus;
+  reviewFeedback?: string | null;
+  submittedAt?: string | null;
   skills: BackendSkillTag[];
   progress?: BackendLessonProgress | null;
   locked?: boolean;

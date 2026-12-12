@@ -51,8 +51,29 @@ export interface QuestionInput {
   skills: SkillWeightInput[];
 }
 
-/** Content can only change while the course is a draft or was rejected (API rule, 409 otherwise). */
-export const isEditable = (course: BackendCourse) => course.status === "draft" || course.status === "rejected";
+/**
+ * A course's details can change while it is a draft, was rejected, or is live (approved; admins
+ * are told). Locked while an admin reviews the course and once it is archived (API rule, 409).
+ */
+export const isEditable = (course: BackendCourse) => course.status === "draft" || course.status === "rejected" || course.status === "approved";
+
+/** Only a draft (or a rejected course) can be sent for review. */
+export const canSubmit = (course: BackendCourse) => course.status === "draft" || course.status === "rejected";
+
+/**
+ * A lesson can change while its course can. In a live course only a draft or sent-back lesson
+ * can: a published one is unpublished first, and one waiting for review is locked.
+ */
+export const isLessonEditable = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
+  isEditable(course) && (course.status !== "approved" || lesson.status === "draft" || lesson.status === "rejected");
+
+/** A lesson learners already see: unpublish it to change it. */
+export const isLiveLesson = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
+  course.status === "approved" && (lesson.status ?? "published") === "published";
+
+/** A lesson of a live course that the owner can send to an admin. */
+export const canSubmitLesson = (course: BackendCourse, lesson: Pick<BackendLesson, "status">) =>
+  course.status === "approved" && (lesson.status === "draft" || lesson.status === "rejected");
 
 async function loadCategories(): Promise<SkillCategories> {
   const res = await backendRequest<{ skills: BackendSkill[] }>("GET", "/skills");
@@ -170,6 +191,20 @@ export const instructorApi = {
     return ticket.upload.path;
   },
 
+  /** A live lesson: take it down to change it. Learners see it again once an admin approves. */
+  async unpublishLesson(lessonId: number) {
+    await backendRequest("POST", `/lessons/${lessonId}/unpublish`);
+  },
+
+  /** A new or unpublished lesson of an approved course: send it to an admin, or take it back to keep editing. */
+  async submitLesson(lessonId: number) {
+    await backendRequest("POST", `/lessons/${lessonId}/submit`);
+  },
+
+  async withdrawLesson(lessonId: number) {
+    await backendRequest("POST", `/lessons/${lessonId}/withdraw`);
+  },
+
   async createPassage(input: PassageInput) {
     const res = await backendRequest<{ passage: BackendPassage }>("POST", "/passages", input);
     return res.passage;
@@ -219,6 +254,24 @@ export const instructorApi = {
       await backendRequest("POST", "/quizzes", { kind: "lesson", lessonId: lesson.lessonId, title: `${lesson.title} check`, timeLimitSeconds: null, questionIds: [question.questionId] });
     }
     return question;
+  },
+
+  /**
+   * Questions from the bank added to a lesson's quiz, after the ones it has; with no quiz yet,
+   * they make the lesson's quiz.
+   */
+  async addBankQuestions(lesson: { lessonId: number; title: string }, quiz: BackendQuiz | null, questionIds: number[]) {
+    if (quiz) {
+      const ids = await currentQuestionIds(quiz.quizId);
+      await backendRequest("PATCH", `/quizzes/${quiz.quizId}`, { questionIds: [...ids, ...questionIds.filter((id) => !ids.includes(id))] });
+    } else {
+      await backendRequest("POST", "/quizzes", { kind: "lesson", lessonId: lesson.lessonId, title: `${lesson.title} check`, timeLimitSeconds: null, questionIds });
+    }
+  },
+
+  /** A lesson's quiz made in one go, from questions already created (the add-lesson form). */
+  async createLessonQuiz(lessonId: number, title: string, questionIds: number[]) {
+    await backendRequest("POST", "/quizzes", { kind: "lesson", lessonId, title, timeLimitSeconds: null, questionIds });
   },
 
   /**

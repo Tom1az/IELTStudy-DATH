@@ -50,7 +50,9 @@ const config: Config = {
         shimmer: { from: { transform: "translateX(-100%)" }, to: { transform: "translateX(100%)" } },
       },
       animation: {
-        rise: "rise 0.42s cubic-bezier(0.22,0.61,0.36,1) both",
+        // "backwards", not "both": a transform kept after the animation would make every fixed
+        // element inside (dialogs, drawers) position against this element instead of the window
+        rise: "rise 0.42s cubic-bezier(0.22,0.61,0.36,1) backwards",
         fade: "fade 0.25s ease-out both",
         sheet: "sheet 0.26s cubic-bezier(0.22,0.61,0.36,1) both",
         toast: "toast 0.3s cubic-bezier(0.2,1.1,0.4,1) both",

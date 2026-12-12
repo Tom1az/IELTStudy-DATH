@@ -18,10 +18,12 @@ export const AUDIT_ACTIONS = [
   "report.resolve",
   "report.dismiss",
   "comment.remove",
+  "lesson.approve",
+  "lesson.reject",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
-export type AuditTarget = "user" | "course" | "report" | "comment";
+export type AuditTarget = "user" | "course" | "report" | "comment" | "lesson";
 
 export const audit = async (
   orm: Orm,

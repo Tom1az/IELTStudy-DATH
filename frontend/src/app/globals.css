@@ -50,6 +50,25 @@
   .btn-sm { @apply px-3 py-1.5 text-xs; }
   .btn-danger { @apply btn bg-danger text-white hover:bg-red-800; }
 
+  /* The recording's time bar (AudioPlayer): the played part is filled up to --pct */
+  .audio-range {
+    @apply h-1.5 cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-default;
+    background: linear-gradient(to right, #fff var(--pct, 0%), rgb(255 255 255 / 0.3) var(--pct, 0%));
+  }
+  .audio-range-light {
+    background: linear-gradient(to right, theme("colors.brand.DEFAULT") var(--pct, 0%), theme("colors.line") var(--pct, 0%));
+  }
+  .audio-range::-webkit-slider-thumb {
+    @apply h-3.5 w-3.5 appearance-none rounded-full bg-white shadow;
+  }
+  .audio-range::-moz-range-thumb {
+    @apply h-3.5 w-3.5 rounded-full border-0 bg-white shadow;
+  }
+  .audio-range-light::-webkit-slider-thumb { @apply bg-brand; }
+  .audio-range-light::-moz-range-thumb { @apply bg-brand; }
+  /* A comment opened from a notification */
+  .comment-flash { @apply rounded-lg bg-brand-tint ring-2 ring-brand/40 transition-colors duration-700; }
+
   .card { @apply rounded-2xl border border-line bg-white shadow-card; }
   /* Add to a card that is a link or a button: it lifts a little under the pointer */
   .card-hover { @apply transition duration-200 ease-swift hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-lift; }

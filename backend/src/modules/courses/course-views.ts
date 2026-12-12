@@ -63,19 +63,26 @@ const toPassage = (row: PassageRow, mediaUrl: string | null) => ({
   orderIndex: row.orderIndex,
 });
 
-// The contract's Passage objects. Each `mediaUrl` is signed fresh on every read (valid 1 hour),
-// all in one Storage request. It is null for reading text, or when the file can't be signed.
+// Media of the seed courses ships with the frontend (frontend/public/media/seed/), so these
+// paths are served from there instead of Storage. The URL is relative to the frontend's origin.
+const BUNDLED_MEDIA_PREFIX = "seed/";
+export const bundledMediaUrl = (mediaPath: string) =>
+  mediaPath.startsWith(BUNDLED_MEDIA_PREFIX) ? `/media/${mediaPath}` : null;
+
+// The contract's Passage objects. Each Storage `mediaUrl` is signed fresh on every read (valid
+// 1 hour), all in one Storage request. It is null for reading text, or when the file can't be signed.
 export const buildPassages = async (rows: PassageRow[]) => {
   const paths: string[] = [];
   for (const row of rows) {
-    if (row.mediaPath) paths.push(row.mediaPath);
+    if (row.mediaPath && !bundledMediaUrl(row.mediaPath)) paths.push(row.mediaPath);
   }
   const urls = await signMediaUrls(paths);
 
   const result = [];
   for (const row of rows) {
-    const mediaUrl = row.mediaPath ? urls.get(row.mediaPath) : undefined;
-    result.push(toPassage(row, mediaUrl ?? null));
+    let mediaUrl: string | null = null;
+    if (row.mediaPath) mediaUrl = bundledMediaUrl(row.mediaPath) ?? urls.get(row.mediaPath) ?? null;
+    result.push(toPassage(row, mediaUrl));
   }
   return result;
 };
@@ -97,7 +104,9 @@ const countCoreLessons = async (courseIds: number[]) => {
   const counts = new Map<number, number>();
   if (courseIds.length === 0) return counts;
 
-  const lessons = await orm.Lessons.where((l) => and(l.courseId.in(courseIds), l.kind.eq("core")))
+  const lessons = await orm.Lessons.where((l) =>
+    and(l.courseId.in(courseIds), l.kind.eq("core"), l.status.eq("published")),
+  )
     .select("courseId")
     .all();
   for (const lesson of lessons) {
@@ -109,7 +118,8 @@ const countCoreLessons = async (courseIds: number[]) => {
 // The contract's Course objects, in the same order as `courses`.
 // - `reviewFeedback` is shown only to the owner and admins.
 // - `isEnrolled` is only present for learners.
-export const buildCourses = async (courses: CourseRow[], viewer: PublicUser) => {
+// `viewer` is undefined for a guest reading the public catalog.
+export const buildCourses = async (courses: CourseRow[], viewer: PublicUser | undefined) => {
   if (courses.length === 0) return [];
 
   const courseIds = courses.map((course) => course.courseId);
@@ -126,7 +136,7 @@ export const buildCourses = async (courses: CourseRow[], viewer: PublicUser) => 
   const lessonCounts = await countCoreLessons(courseIds);
 
   const enrolledCourseIds = new Set<number>();
-  if (viewer.role === "learner") {
+  if (viewer?.role === "learner") {
     const enrollments = await orm.Enrollments.where((e) =>
       and(e.userId.eq(viewer.userId), e.courseId.in(courseIds)),
     )
@@ -139,7 +149,8 @@ export const buildCourses = async (courses: CourseRow[], viewer: PublicUser) => 
 
   const result: CourseView[] = [];
   for (const course of courses) {
-    const canSeeFeedback = viewer.role === "admin" || isCourseOwner(course, viewer);
+    const canSeeFeedback =
+      viewer !== undefined && (viewer.role === "admin" || isCourseOwner(course, viewer));
 
     const view: CourseView = {
       courseId: course.courseId,
@@ -158,7 +169,7 @@ export const buildCourses = async (courses: CourseRow[], viewer: PublicUser) => 
       createdAt: course.createdAt,
       updatedAt: course.updatedAt,
     };
-    if (viewer.role === "learner") {
+    if (viewer?.role === "learner") {
       view.isEnrolled = enrolledCourseIds.has(course.courseId);
     }
     result.push(view);
@@ -166,7 +177,7 @@ export const buildCourses = async (courses: CourseRow[], viewer: PublicUser) => 
   return result;
 };
 
-export const buildCourse = async (course: CourseRow, viewer: PublicUser) => {
+export const buildCourse = async (course: CourseRow, viewer: PublicUser | undefined) => {
   const [result] = await buildCourses([course], viewer);
   return result!;
 };
@@ -234,12 +245,12 @@ const loadSkillTags = async (lessonIds: number[]) => {
 
 // The contract's Lesson objects. Learners also get `progress` (null if not started) and
 // `locked`, which is false here: the lessons controller sets it from services/gating.ts.
-export const buildLessons = async (lessons: LessonRow[], viewer: PublicUser) => {
+export const buildLessons = async (lessons: LessonRow[], viewer: PublicUser | undefined) => {
   const lessonIds = lessons.map((lesson) => lesson.lessonId);
   const tagsByLesson = await loadSkillTags(lessonIds);
 
   const progressByLesson = new Map<number, ProgressRow>();
-  if (viewer.role === "learner" && lessonIds.length > 0) {
+  if (viewer?.role === "learner" && lessonIds.length > 0) {
     const rows = await orm.LessonProgress.where((p) =>
       and(p.userId.eq(viewer.userId), p.lessonId.in(lessonIds)),
     ).all();
@@ -256,10 +267,14 @@ export const buildLessons = async (lessons: LessonRow[], viewer: PublicUser) => 
       title: lesson.title,
       kind: lesson.kind,
       orderIndex: lesson.orderIndex,
+      // Review of a lesson added to an approved course; learners only ever see "published"
+      status: lesson.status,
+      reviewFeedback: viewer && viewer.role !== "learner" ? lesson.reviewFeedback : null,
+      submittedAt: viewer && viewer.role !== "learner" ? lesson.submittedAt : null,
       skills: tagsByLesson.get(lesson.lessonId) ?? [],
     };
 
-    if (viewer.role === "learner") {
+    if (viewer?.role === "learner") {
       const progress = progressByLesson.get(lesson.lessonId);
       result.push({ ...view, progress: progress ? toProgress(progress) : null, locked: false });
     } else {

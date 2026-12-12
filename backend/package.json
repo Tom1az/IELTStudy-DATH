@@ -20,6 +20,7 @@
     "seed": "node src/prisma/seed.ts",
     "seed:demo": "node src/prisma/seed-demo.ts",
     "seed:mock-tests": "node src/prisma/seed-mock-tests.ts",
+    "seed:sync-content": "node src/prisma/seed-sync-content.ts",
     "eval": "node src/modules/adaptive/simulator.ts"
   },
   "dependencies": {

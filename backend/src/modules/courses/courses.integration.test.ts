@@ -117,12 +117,13 @@ describe("course review flow", () => {
     const row = await db.orm.public.Courses.first({ courseId });
     expect(row!.reviewedById).toBe(admin.userId);
 
-    // Approved courses are locked until withdrawn
+    // A live course can still be edited: learners see the change at once
     const editApproved = await request(app)
       .patch(`/api/v1/courses/${courseId}`)
       .set("Authorization", asInstructor)
       .send({ title: "Another title" });
-    expect(editApproved.status).toBe(409);
+    expect(editApproved.status).toBe(200);
+    expect(editApproved.body.course).toMatchObject({ title: "Another title", status: "approved" });
 
     const withdrawn = await request(app)
       .post(`/api/v1/courses/${courseId}/withdraw`)
@@ -401,6 +402,79 @@ describe("GET /api/v1/courses (catalog)", () => {
       .get("/api/v1/courses?pageSize=500")
       .set("Authorization", header);
     expect(tooBig.status).toBe(400);
+  });
+});
+
+describe("the public catalog (guests)", () => {
+  it("shows guests approved courses and their lesson outline, and nothing else", async () => {
+    const { user: instructor } = await createTestUser({ role: "instructor" });
+    const approved = await createTestCourse({
+      instructorId: instructor.userId,
+      status: "approved",
+    });
+    const rejected = await createTestCourse({
+      instructorId: instructor.userId,
+      status: "rejected",
+    });
+    const draft = await createTestCourse({ instructorId: instructor.userId, status: "draft" });
+    const lesson = await createTestLesson({ courseId: approved.courseId, title: "Skimming" });
+
+    const list = await request(app).get("/api/v1/courses");
+    expect(list.status).toBe(200);
+    expect(list.body.courses.map((c: { courseId: number }) => c.courseId)).toEqual([
+      approved.courseId,
+    ]);
+    // No learner-only or owner-only fields for a guest
+    expect(list.body.courses[0]).not.toHaveProperty("isEnrolled");
+    expect(list.body.courses[0].reviewFeedback).toBeNull();
+
+    const one = await request(app).get(`/api/v1/courses/${approved.courseId}`);
+    expect(one.status).toBe(200);
+    expect(one.body.course.courseId).toBe(approved.courseId);
+    for (const hidden of [rejected, draft]) {
+      const res = await request(app).get(`/api/v1/courses/${hidden.courseId}`);
+      expect(res.status).toBe(404);
+      const outline = await request(app).get(`/api/v1/courses/${hidden.courseId}/lessons`);
+      expect(outline.status).toBe(404);
+    }
+
+    // The outline has titles but no lesson content, progress or lock state
+    const lessons = await request(app).get(`/api/v1/courses/${approved.courseId}/lessons`);
+    expect(lessons.status).toBe(200);
+    expect(lessons.body.lessons).toHaveLength(1);
+    expect(lessons.body.lessons[0]).toMatchObject({ lessonId: lesson.lessonId, title: "Skimming" });
+    expect(lessons.body.lessons[0]).not.toHaveProperty("content");
+    expect(lessons.body.lessons[0]).not.toHaveProperty("progress");
+    expect(lessons.body.lessons[0]).not.toHaveProperty("locked");
+  });
+
+  it("still needs an account to open a lesson, enrol or write, and rejects a bad token", async () => {
+    const { user: instructor } = await createTestUser({ role: "instructor" });
+    const course = await createTestCourse({ instructorId: instructor.userId, status: "approved" });
+    const lesson = await createTestLesson({ courseId: course.courseId });
+
+    expect((await request(app).get(`/api/v1/lessons/${lesson.lessonId}`)).status).toBe(401);
+    expect((await request(app).post(`/api/v1/courses/${course.courseId}/enroll`)).status).toBe(401);
+    expect((await request(app).post("/api/v1/courses").send(courseInput)).status).toBe(401);
+    expect(
+      (await request(app).post(`/api/v1/courses/${course.courseId}/lessons`).send({})).status,
+    ).toBe(401);
+
+    // Sending a token means "I am logged in": an invalid one is a 401, not a guest view
+    const badToken = await request(app)
+      .get("/api/v1/courses")
+      .set("Authorization", "Bearer not-a-token");
+    expect(badToken.status).toBe(401);
+  });
+
+  it("still shows the owner their own draft when they are logged in", async () => {
+    const { user: instructor } = await createTestUser({ role: "instructor" });
+    const draft = await createTestCourse({ instructorId: instructor.userId, status: "draft" });
+
+    const res = await request(app)
+      .get(`/api/v1/courses/${draft.courseId}`)
+      .set("Authorization", authHeader(instructor.userId));
+    expect(res.status).toBe(200);
   });
 });
 

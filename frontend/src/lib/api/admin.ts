@@ -18,6 +18,17 @@ export interface AdminCourse extends Course {
 
 export type AdminStats = BackendAdminStats;
 
+/** A lesson added to an approved course, waiting for review. */
+export interface PendingLesson {
+  id: string;
+  title: string;
+  kind: "core" | "remedial";
+  submittedAt: string | null;
+  courseId: string;
+  courseTitle: string;
+  instructorName: string | null;
+}
+
 type StrategyName = "hybrid" | "sequential" | "popularity";
 
 /** `GET /admin/evaluation`: the recommender's simulated comparison and its live click data. */
@@ -143,6 +154,17 @@ export const adminApi = {
   },
 
   /** Approve (feedback optional) or reject (feedback required) a course waiting for review. */
+  /** Lessons added to approved courses and waiting for review, oldest submission first. */
+  async pendingLessons(): Promise<PendingLesson[]> {
+    const res = await backendRequest<PageMeta & { lessons: { lessonId: number; title: string; kind: "core" | "remedial"; submittedAt: string | null; course: { courseId: number; title: string; instructorName: string | null } }[] }>("GET", "/admin/lessons?pageSize=100");
+    return res.lessons.map((l) => ({ id: String(l.lessonId), title: l.title, kind: l.kind, submittedAt: l.submittedAt, courseId: String(l.course.courseId), courseTitle: l.course.title, instructorName: l.course.instructorName }));
+  },
+
+  async reviewLesson(lessonId: string, decision: "approve" | "reject", feedback: string): Promise<void> {
+    const text = feedback.trim();
+    await backendRequest("POST", `/lessons/${lessonId}/${decision}`, decision === "reject" || text ? { feedback: text } : {});
+  },
+
   async reviewCourse(courseId: string, decision: "approve" | "reject", feedback: string): Promise<Course> {
     const text = feedback.trim();
     const body = decision === "reject" || text ? { feedback: text } : {};

@@ -4,7 +4,13 @@ import { db } from "../../prisma/db.ts";
 import { httpError } from "../../shared/http-error.ts";
 import type { PublicUser } from "../../shared/public-user.ts";
 import { assertCanOpenLesson } from "../adaptive/gating.service.ts";
-import { assertEditable, canSeeCourse, isCourseOwner } from "../courses/courses.service.ts";
+import {
+  assertEditable,
+  canSeeCourse,
+  canSeeLesson,
+  isCourseOwner,
+} from "../courses/courses.service.ts";
+import type { LessonStatus } from "../courses/courses.service.ts";
 import type { CourseRow } from "../courses/courses.service.ts";
 const orm = db.orm.public;
 
@@ -35,15 +41,15 @@ export const findVisibleQuiz = async (quizId: number, user: PublicUser) => {
     throw httpError(404, "Quiz not found");
   }
   if (quiz.lessonId === null) {
-    return { quiz, course: null };
+    return { quiz, course: null, lesson: null };
   }
 
   const lesson = await orm.Lessons.first({ lessonId: quiz.lessonId });
   const course = lesson ? await orm.Courses.first({ courseId: lesson.courseId }) : null;
-  if (!course || !canSeeCourse(course, user)) {
+  if (!lesson || !course || !canSeeCourse(course, user) || !canSeeLesson(lesson, course, user)) {
     throw httpError(404, "Quiz not found");
   }
-  return { quiz, course };
+  return { quiz, course, lesson };
 };
 
 // Who sees the answers: the quiz's creator, the instructor who owns its course, and admins
@@ -72,18 +78,22 @@ export const findQuizForViewer = async (quizId: number, user: PublicUser) => {
 
 // Quizzes are edited by their creator or an admin (docs/ERD.md, "Content edit rights")
 export const findOwnQuiz = async (quizId: number, user: PublicUser) => {
-  const { quiz, course } = await findVisibleQuiz(quizId, user);
+  const { quiz, course, lesson } = await findVisibleQuiz(quizId, user);
   if (user.role !== "admin" && quiz.createdById !== user.userId) {
     throw httpError(403, "Only the quiz's creator or an admin can do this");
   }
-  return { quiz, course };
+  return { quiz, course, lesson };
 };
 
 // Locked content: a quiz changes only while its course is draft or rejected (the diagnostic has
 // no course), and never once learners have attempted it
-export const assertQuizEditable = async (quiz: QuizRow, course: CourseRow | null) => {
+export const assertQuizEditable = async (
+  quiz: QuizRow,
+  course: CourseRow | null,
+  lesson: { status: LessonStatus } | null = null,
+) => {
   if (course !== null) {
-    assertEditable(course);
+    assertEditable(course, lesson ?? undefined);
   }
   const attempt = await orm.QuizAttempts.where({ quizId: quiz.quizId }).first();
   if (attempt) {

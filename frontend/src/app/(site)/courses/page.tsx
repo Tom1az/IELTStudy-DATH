@@ -128,10 +128,7 @@ function CoursesInner() {
                   </article>
                 );
               })}
-          {/* The catalog needs a token, so logged-out visitors are asked to log in */}
-          {data && data.courses.length === 0 && (!user
-            ? <EmptyState title="Log in to see the courses" action={<Link href="/login?next=/courses" className="btn-primary">Log in</Link>} />
-            : <EmptyState title={dq ? `No course or lesson matches “${dq}”` : "No courses yet"} />)}
+          {data && data.courses.length === 0 && <EmptyState title={dq ? `No course or lesson matches “${dq}”` : "No courses yet"} />}
         </div>
         {data && data.coursesPage.totalPages > 1 && (
           <div className="mt-6"><Pagination page={data.coursesPage.page} totalPages={data.coursesPage.totalPages} onChange={setPage} /></div>

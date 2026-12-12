@@ -11,6 +11,7 @@ import {
   assertEditable,
   findVisibleCourse,
   findVisibleLesson,
+  isCourseOwner,
 } from "../courses/courses.service.ts";
 import { assertSkillsExist } from "../skills/skills.service.ts";
 import type { SkillWeight } from "../skills/skills.service.ts";
@@ -32,20 +33,28 @@ const replaceSkillTags = async (tx: Orm, lessonId: number, skills: SkillWeight[]
   }
 };
 
+// The lesson outline (titles, kinds, skills; no content). Guests may read it for approved courses.
 // Core lessons first in orderIndex order, then remedial lessons in orderIndex order.
 // The enum values are stored as text, and "core" sorts before "remedial" alphabetically.
 const listLessons = async (req: Request, res: Response) => {
-  const course = await findVisibleCourse(req.value!.params!.courseId, req.user!);
+  const course = await findVisibleCourse(req.value!.params!.courseId, req.user);
 
-  const rows = await orm.Lessons.where({ courseId: course.courseId })
+  // Lessons still in review are listed only for the course's owner and admins
+  const seesDrafts =
+    req.user !== undefined && (req.user.role === "admin" || isCourseOwner(course, req.user));
+  const rows = await orm.Lessons.where((l) =>
+    seesDrafts
+      ? l.courseId.eq(course.courseId)
+      : and(l.courseId.eq(course.courseId), l.status.eq("published")),
+  )
     .orderBy([(l) => l.kind.asc(), (l) => l.orderIndex.asc(), (l) => l.lessonId.asc()])
     .all();
 
-  const lessons = await buildLessons(rows, req.user!);
+  const lessons = await buildLessons(rows, req.user);
 
   // Which lessons this learner has unlocked yet (modules/adaptive/gating.service.ts)
-  if (req.user!.role === "learner") {
-    const gates = await computeCourseLessonGates(req.user!.userId, course.courseId);
+  if (req.user?.role === "learner") {
+    const gates = await computeCourseLessonGates(req.user.userId, course.courseId);
     return res.status(200).json({
       lessons: lessons.map((lesson) =>
         gates.get(lesson.lessonId)?.locked ? { ...lesson, locked: true } : lesson,
@@ -63,7 +72,9 @@ const listLessons = async (req: Request, res: Response) => {
 const createLesson = async (req: Request, res: Response) => {
   const course = await findVisibleCourse(req.value!.params!.courseId, req.user!);
   assertCourseOwner(course, req.user!);
-  assertEditable(course);
+  // A lesson added to an approved course starts as a draft that an admin reviews on its own
+  const live = course.status === "approved";
+  if (!live) assertEditable(course);
 
   const {
     title,
@@ -89,6 +100,7 @@ const createLesson = async (req: Request, res: Response) => {
       content: content ?? null,
       kind,
       orderIndex,
+      status: live ? "draft" : "published",
     });
     await replaceSkillTags(tx.orm.public, row.lessonId, skills);
     return row;
@@ -113,7 +125,6 @@ const getLesson = async (req: Request, res: Response) => {
 const updateLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
   assertCourseOwner(course, req.user!);
-  assertEditable(course);
 
   const {
     title,
@@ -128,6 +139,13 @@ const updateLesson = async (req: Request, res: Response) => {
     orderIndex?: number;
     skills?: SkillWeight[];
   } = req.value!.body;
+
+  // Reordering is part of the course's outline, not the lesson's content: a live lesson can be
+  // moved without being unpublished
+  const onlyMoved =
+    orderIndex !== undefined &&
+    [title, content, kind, skills].every((value) => value === undefined);
+  assertEditable(course, onlyMoved ? undefined : lesson);
 
   if (skills !== undefined) await assertSkillsExist(skills);
 
@@ -168,7 +186,18 @@ const updateLesson = async (req: Request, res: Response) => {
 const deleteLesson = async (req: Request, res: Response) => {
   const { lesson, course } = await findVisibleLesson(req.value!.params!.lessonId, req.user!);
   assertCourseOwner(course, req.user!);
-  assertEditable(course);
+  // A live lesson is locked here too; it can be unpublished, but not deleted once learners of
+  // the live course have studied it (they may be in the middle of it)
+  assertEditable(course, lesson);
+  if (
+    course.status === "approved" &&
+    (await orm.LessonProgress.first({ lessonId: lesson.lessonId }))
+  ) {
+    throw httpError(
+      409,
+      "Learners have studied this lesson, so it can't be deleted. Edit it instead",
+    );
+  }
 
   const quizzes = await orm.Quizzes.where({ lessonId: lesson.lessonId }).select("quizId").all();
   if (quizzes.length > 0) {
@@ -207,7 +236,9 @@ const deleteLesson = async (req: Request, res: Response) => {
 // Sets enrollments.completed_at when every core lesson of the course is completed, and clears
 // it again if a core lesson goes back to in_progress
 const updateEnrollmentCompletion = async (userId: number, courseId: number) => {
-  const coreLessons = await orm.Lessons.where({ courseId, kind: "core" }).select("lessonId").all();
+  const coreLessons = await orm.Lessons.where({ courseId, kind: "core", status: "published" })
+    .select("lessonId")
+    .all();
   if (coreLessons.length === 0) return;
 
   const completed = await orm.LessonProgress.where((p) =>

@@ -42,6 +42,17 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
   next();
 };
 
+// For routes guests may read (the course catalog). Without an Authorization header the request
+// goes on with `req.user` unset; with one, the token is checked exactly as in `authenticate`, so
+// an expired or revoked token still gets a 401 instead of being treated as a guest.
+export const optionalAuthenticate = async (req: Request, res: Response, next: NextFunction) => {
+  if (!req.headers.authorization) {
+    next();
+    return;
+  }
+  await authenticate(req, res, next);
+};
+
 // Lets the request through only if the logged-in user has one of `roles`.
 // Use it after `authenticate`, e.g. router.post("/", authenticate, authorize("instructor"), ...).
 export const authorize = (...roles: UserRole[]) => {

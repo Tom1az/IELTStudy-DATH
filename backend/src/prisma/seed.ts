@@ -1,5 +1,5 @@
 // Seeds a freshly migrated database: users, skill taxonomy, the diagnostic, three courses written
-// for the project and the four real IELTS mock tests (seed-mock-tests.ts).
+// for the project and the real IELTS tests and Writing question banks (seed-mock-tests.ts).
 // Everything runs in one transaction, so if any step or check fails, nothing is saved.
 import bcrypt from "bcrypt";
 import { db } from "./db.ts";
@@ -7,6 +7,7 @@ import { varchar } from "../shared/db-types.ts";
 import { courses, diagnostic, skills } from "./seed-data.ts";
 import type { SeedLesson } from "./seed-data.ts";
 import { createLesson, createQuizQuestions } from "./seed-helpers.ts";
+import { LESSON_MEDIA, lessonMediaFor } from "./seed-media.ts";
 import type { Orm } from "./seed-helpers.ts";
 import { seedMockTests } from "./seed-mock-tests.ts";
 
@@ -37,21 +38,35 @@ const createSkills = async (orm: Orm) => {
   }
 };
 
-// Creates the lessons of one kind (core or remedial) in order. Returns the new lesson ids.
+// Creates the lessons of one kind (core or remedial) in order, each with its recordings and
+// videos from seed-media.ts. Returns the new lesson ids.
 const createLessons = async (
   orm: Orm,
   courseId: number,
   lessons: SeedLesson[],
   kind: "core" | "remedial",
+  instructorId: number,
 ) => {
   const lessonIds: number[] = [];
   for (const [orderIndex, lesson] of lessons.entries()) {
-    lessonIds.push(await createLesson(orm, getSkillId, courseId, lesson, kind, orderIndex));
+    const withMedia = { ...lesson, media: lessonMediaFor(lesson.title) };
+    lessonIds.push(
+      await createLesson(orm, getSkillId, courseId, withMedia, kind, orderIndex, instructorId),
+    );
   }
   return lessonIds;
 };
 
 const seed = async (orm: Orm, password: string) => {
+  // A typo in a seed-media.ts lesson title would silently drop that lesson's media
+  const lessonTitles = new Set(
+    courses.flatMap((c) => [...c.core, ...c.remedial]).map((l) => l.title),
+  );
+  for (const title of Object.keys(LESSON_MEDIA)) {
+    if (!lessonTitles.has(title))
+      throw new Error(`seed-media.ts names an unknown lesson: ${title}`);
+  }
+
   const existingSkill = await orm.Skills.first();
   if (existingSkill) {
     throw new Error(
@@ -114,8 +129,14 @@ const seed = async (orm: Orm, password: string) => {
       reviewedAt: now,
     });
 
-    const coreLessonIds = await createLessons(orm, courseRow.courseId, course.core, "core");
-    await createLessons(orm, courseRow.courseId, course.remedial, "remedial");
+    const coreLessonIds = await createLessons(
+      orm,
+      courseRow.courseId,
+      course.core,
+      "core",
+      instructor.userId,
+    );
+    await createLessons(orm, courseRow.courseId, course.remedial, "remedial", instructor.userId);
 
     // Each course has one lesson quiz, attached to its first core lesson
     const firstLessonId = coreLessonIds[0];

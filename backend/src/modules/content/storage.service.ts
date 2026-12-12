@@ -1,8 +1,15 @@
 // Supabase Storage: signed upload URLs for instructors, and signed read URLs for passage media.
-// This is the only file that talks to Supabase. The database stores only object paths
+// This is the only file that talks to Supabase. Without a Supabase project (local development),
+// uploads are kept on this machine instead (local-storage.ts). The database stores only object paths
 // (passages_media.media_path), never URLs, because signed URLs expire (docs/ERD.md).
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  LOCAL_PREFIX,
+  createLocalUploadTicket,
+  localMediaUrl,
+  localStorageAllowed,
+} from "./local-storage.ts";
 
 // How long a signed read URL (Passage.mediaUrl) stays valid: 1 hour, as in the contract.
 // Signed upload URLs always last 2 hours; Supabase doesn't let us choose.
@@ -42,6 +49,7 @@ export const buildObjectPath = (userId: number, fileName: string) => {
 export const createUploadTicket = async (userId: number, fileName: string) => {
   const bucket = getBucket();
   if (!bucket) {
+    if (localStorageAllowed()) return createLocalUploadTicket(buildObjectPath(userId, fileName));
     throw new Error(
       "Supabase Storage is not configured: set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and SUPABASE_STORAGE_BUCKET",
     );
@@ -61,7 +69,12 @@ export const createUploadTicket = async (userId: number, fileName: string) => {
 // the map, so its passage gets `mediaUrl: null` and the lesson still opens.
 export const signMediaUrls = async (paths: string[]) => {
   const urls = new Map<string, string>();
-  const uniquePaths = [...new Set(paths)];
+  // Files uploaded to this machine during local development
+  for (const p of new Set(paths)) {
+    const url = p.startsWith(LOCAL_PREFIX) && localStorageAllowed() ? localMediaUrl(p) : null;
+    if (url) urls.set(p, url);
+  }
+  const uniquePaths = [...new Set(paths)].filter((p) => !p.startsWith(LOCAL_PREFIX));
   if (uniquePaths.length === 0) return urls;
 
   const bucket = getBucket();

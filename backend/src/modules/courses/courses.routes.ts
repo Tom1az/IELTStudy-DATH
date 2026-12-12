@@ -1,6 +1,6 @@
 // /api/v1/courses/*. Lessons of a course are created here too (POST /courses/:id/lessons).
 import express from "express";
-import { authenticate, authorize } from "../../shared/middlewares/auth.ts";
+import { authenticate, authorize, optionalAuthenticate } from "../../shared/middlewares/auth.ts";
 import { idSchema, validateBody, validateParams, validateQuery } from "../../shared/validator.ts";
 
 import coursesController from "./courses.controller.ts";
@@ -16,20 +16,33 @@ import { lessonInputSchema } from "../lessons/lessons.schemas.ts";
 
 const router = express.Router();
 
-// Every course route needs a logged-in user. Ownership ("only the course's instructor")
+const courseId = validateParams(idSchema, "courseId");
+
+// The public catalog: guests may browse approved courses and their lesson outlines. A logged-in
+// caller is still identified (enrolment flags, their own drafts). Enrolling, lesson content and
+// quizzes need an account.
+router.get(
+  "/",
+  optionalAuthenticate,
+  validateQuery(catalogQuerySchema),
+  coursesController.listCatalog,
+);
+router.get("/:courseId", optionalAuthenticate, courseId, coursesController.getCourse);
+router.get("/:courseId/lessons", optionalAuthenticate, courseId, lessonsController.listLessons);
+
+// Every other course route needs a logged-in user. Ownership ("only the course's instructor")
 // is checked in the controllers.
 router.use(authenticate);
 
-const courseId = validateParams(idSchema, "courseId");
-
-router
-  .route("/")
-  .get(validateQuery(catalogQuerySchema), coursesController.listCatalog)
-  .post(authorize("instructor"), validateBody(courseInputSchema), coursesController.createCourse);
+router.post(
+  "/",
+  authorize("instructor"),
+  validateBody(courseInputSchema),
+  coursesController.createCourse,
+);
 
 router
   .route("/:courseId")
-  .get(courseId, coursesController.getCourse)
   .patch(
     authorize("instructor"),
     courseId,
@@ -69,15 +82,13 @@ router.post(
 router.post("/:courseId/enroll", authorize("learner"), courseId, coursesController.enrollInCourse);
 router.delete("/:courseId/enroll", authorize("learner"), courseId, coursesController.leaveCourse);
 
-// Lessons are listed and created under their course
-router
-  .route("/:courseId/lessons")
-  .get(courseId, lessonsController.listLessons)
-  .post(
-    authorize("instructor"),
-    courseId,
-    validateBody(lessonInputSchema),
-    lessonsController.createLesson,
-  );
+// Lessons are created under their course (listing them is public, above)
+router.post(
+  "/:courseId/lessons",
+  authorize("instructor"),
+  courseId,
+  validateBody(lessonInputSchema),
+  lessonsController.createLesson,
+);
 
 export default router;

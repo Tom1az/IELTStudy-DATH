@@ -5,6 +5,8 @@ import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "../../prisma/db.ts";
 import { httpError } from "../../shared/http-error.ts";
 import type { PublicUser } from "../../shared/public-user.ts";
+import { varchar } from "../../shared/db-types.ts";
+import { notify } from "../community/notifications.service.ts";
 
 const Courses = db.orm.public.Courses;
 const Lessons = db.orm.public.Lessons;
@@ -36,6 +38,9 @@ export type LessonRow = {
   content: string | null;
   kind: "core" | "remedial";
   orderIndex: number;
+  status: LessonStatus;
+  reviewFeedback: string | null;
+  submittedAt: Temporal.Instant | null;
   createdAt: Temporal.Instant;
   updatedAt: Temporal.Instant;
 };
@@ -43,20 +48,37 @@ export type LessonRow = {
 // Content inside a course (lessons, passages, quizzes) may only change in these statuses
 export const EDITABLE_STATUSES: CourseStatus[] = ["draft", "rejected"];
 
+// A lesson's own review state (schema.prisma, LessonStatus). Only lessons added to an approved
+// course use it: they are drafts until an admin approves them.
+export type LessonStatus = "published" | "draft" | "pending_review" | "rejected";
+
+// Learners and guests see published lessons only; the owner and admins see every lesson
+export const canSeeLesson = (
+  lesson: { status: LessonStatus },
+  course: CourseRow,
+  user: PublicUser | undefined,
+) => {
+  if (lesson.status === "published") return true;
+  if (!user) return false;
+  return user.role === "admin" || isCourseOwner(course, user);
+};
+
 export const isCourseOwner = (course: CourseRow, user: PublicUser) => {
   return course.instructorId === user.userId;
 };
 
-// Everyone sees approved courses. Other statuses are visible only to the owner and admins.
-export const canSeeCourse = (course: CourseRow, user: PublicUser) => {
+// Everyone sees approved courses, guests (no user) included. Other statuses are visible only to
+// the owner and admins.
+export const canSeeCourse = (course: CourseRow, user: PublicUser | undefined) => {
   if (course.status === "approved") return true;
+  if (!user) return false;
   if (user.role === "admin") return true;
   return isCourseOwner(course, user);
 };
 
 // Loads a course the user may see. A course they may not see gets the same 404 as a missing
 // one, so the API doesn't reveal that it exists.
-export const findVisibleCourse = async (courseId: number, user: PublicUser) => {
+export const findVisibleCourse = async (courseId: number, user: PublicUser | undefined) => {
   const course = await Courses.first({ courseId });
   if (!course || !canSeeCourse(course, user)) {
     throw httpError(404, "Course not found");
@@ -72,7 +94,7 @@ export const findVisibleLesson = async (lessonId: number, user: PublicUser) => {
   }
 
   const course = await Courses.first({ courseId: lesson.courseId });
-  if (!course || !canSeeCourse(course, user)) {
+  if (!course || !canSeeCourse(course, user) || !canSeeLesson(lesson, course, user)) {
     throw httpError(404, "Lesson not found");
   }
 
@@ -85,10 +107,57 @@ export const assertCourseOwner = (course: CourseRow, user: PublicUser) => {
   }
 };
 
-// Locked content: an approved course must be withdrawn to draft before it can change
-export const assertEditable = (course: CourseRow) => {
-  if (!EDITABLE_STATUSES.includes(course.status)) {
-    throw httpError(409, "Only draft or rejected courses can be edited");
+// Who may change content, and when (docs/ERD.md, "Locked content"): a course can be edited while
+// it is a draft or was rejected. In a live (approved) course the course details can still be
+// edited (admins hear about it, noteLiveEdit), but a lesson only while it is a draft or was sent
+// back: a published lesson is unpublished first (lesson-review.controller, unpublishLesson), and
+// learners see it again once an admin approves the changes. Content is locked while an admin
+// reviews it and once the course is archived. Learners' history has its own locks: answered
+// questions and attempted quizzes never change (questions.service, quizzes.service).
+export const assertEditable = (course: CourseRow, lesson?: { status: LessonStatus }) => {
+  if (EDITABLE_STATUSES.includes(course.status)) return;
+  if (course.status === "approved") {
+    if (!lesson || lesson.status === "draft" || lesson.status === "rejected") return;
+    throw httpError(
+      409,
+      lesson.status === "published"
+        ? "This lesson is live. Unpublish it to edit it: learners see it again once an admin approves your changes"
+        : "This lesson is waiting for an admin's review, so it is locked. Withdraw it to edit it",
+    );
+  }
+  throw httpError(
+    409,
+    course.status === "pending_review"
+      ? "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it"
+      : "An archived course can't be edited",
+  );
+};
+
+// After an edit to a live course's details: tell the admins, so they can look at it. At most
+// one notification per course per admin an hour, however many saves there are.
+export const noteLiveEdit = async (course: CourseRow, editor: PublicUser, what: string) => {
+  if (course.status !== "approved") return;
+  try {
+    const link = varchar<1024>(`/admin/courses/${course.courseId}`);
+    const since = Temporal.Now.instant().subtract({ hours: 1 });
+    const admins = await db.orm.public.Users.where({ role: "admin", isActive: true })
+      .select("userId")
+      .all();
+    for (const { userId } of admins) {
+      const recent = await db.orm.public.Notifications.where((n) =>
+        and(n.userId.eq(userId), n.link.eq(link), n.createdAt.gte(since)),
+      ).first();
+      if (recent) continue;
+      await notify(db.orm.public, userId, {
+        type: "course.live_edit",
+        title: `${editor.fullName} edited the live course "${course.title}"`,
+        body: `Changed: ${what}. Learners already see it.`,
+        link,
+      });
+    }
+  } catch (err) {
+    // The edit itself is saved; a missed notification mustn't fail it
+    console.warn("Could not notify admins of a live edit:", err);
   }
 };
 

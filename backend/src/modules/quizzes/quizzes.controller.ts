@@ -54,11 +54,11 @@ const createQuiz = async (req: Request, res: Response) => {
     if (lessonId === undefined || lessonId === null) {
       throw httpError(400, "Lesson and practice quizzes need a lessonId");
     }
-    const { course } = await findVisibleLesson(lessonId, user);
+    const { course, lesson } = await findVisibleLesson(lessonId, user);
     if (user.role !== "admin" && !isCourseOwner(course, user)) {
       throw httpError(403, "You can only add quizzes to your own lessons");
     }
-    assertEditable(course);
+    assertEditable(course, lesson);
   }
 
   await assertCanUseQuestions(questionIds, user);
@@ -105,8 +105,8 @@ const getQuiz = async (req: Request, res: Response) => {
 
 const updateQuiz = async (req: Request, res: Response) => {
   const user = req.user!;
-  const { quiz, course } = await findOwnQuiz(req.value!.params!.quizId, user);
-  await assertQuizEditable(quiz, course);
+  const { quiz, course, lesson } = await findOwnQuiz(req.value!.params!.quizId, user);
+  await assertQuizEditable(quiz, course, lesson);
 
   const {
     title,
@@ -154,8 +154,8 @@ const updateQuiz = async (req: Request, res: Response) => {
 
 // Deleting a quiz also deletes its question list (database cascade), but not the questions
 const deleteQuiz = async (req: Request, res: Response) => {
-  const { quiz, course } = await findOwnQuiz(req.value!.params!.quizId, req.user!);
-  await assertQuizEditable(quiz, course);
+  const { quiz, course, lesson } = await findOwnQuiz(req.value!.params!.quizId, req.user!);
+  await assertQuizEditable(quiz, course, lesson);
 
   await orm.Quizzes.where({ quizId: quiz.quizId }).delete();
 

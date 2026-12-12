@@ -6,6 +6,9 @@ import { idSchema, validateBody, validateParams, validateQuery } from "../../sha
 import adminController from "./admin.controller.ts";
 import coursesController from "../courses/courses.controller.ts";
 import discussionController from "../community/discussion.controller.ts";
+import lessonReviewController from "../lessons/lesson-review.controller.ts";
+import { pageQuery } from "../../shared/pagination.ts";
+import Joi from "joi";
 import {
   adminUserUpdateSchema,
   adminUsersQuerySchema,
@@ -30,6 +33,13 @@ router.patch(
 
 // The review queue is `?status=pending_review`
 router.get("/courses", validateQuery(courseStatusQuerySchema), coursesController.listAllCourses);
+
+// Lessons added to approved courses, waiting for review
+router.get(
+  "/lessons",
+  validateQuery(Joi.object().keys({ ...pageQuery })),
+  lessonReviewController.listPendingLessons,
+);
 
 router.get("/stats", adminController.getStats);
 

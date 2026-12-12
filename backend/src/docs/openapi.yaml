@@ -14,9 +14,13 @@ info:
     they review and archive courses and edit passages, questions and quizzes, but they don't edit or submit an instructor's course or lessons.
 
     **Locked content.** Content inside a course (lessons, passages, quizzes, and the questions those quizzes use)
-    can only change while the course is `draft` or `rejected`. To change an approved course, the owner withdraws it first.
-    Questions learners have answered and quizzes they have attempted can't be edited or deleted at all, so past grades
-    and the response logs that BKT learns from stay consistent. Both rules return 409.
+    can change while the course is `draft` or `rejected`. In a live (`approved`) course the course details can change
+    (admins get a `course.live_edit` notification, at most one per course an hour), but a lesson only while it is `draft`
+    or `rejected`: to change a published lesson, unpublish it (`POST /lessons/{lessonId}/unpublish`), edit it and submit
+    it, and learners see it again once an admin approves. Content is locked while an admin reviews it and once the course
+    is archived; a lesson learners of a live course have studied can't be deleted. Questions learners have answered and quizzes they have attempted can't
+    be edited or deleted at all, so past grades and the response logs that BKT learns from stay consistent. All of
+    these return 409.
 
     **Health.** `GET /health` (outside `/api/v1`, no token) answers `{ status, database, uptimeSeconds, version }`,
     503 when the database is unreachable. Hosts use it as their health check.
@@ -40,7 +44,7 @@ security:
   - bearerAuth: []
 tags:
   - name: Auth
-    description: Register and log in. These are the only public endpoints.
+    description: Register and log in. Public, like the catalog reads (`GET /courses`, `GET /courses/{courseId}`, its lessons, and `GET /skills`).
   - name: Profile
     description: The logged-in user.
   - name: Admin
@@ -332,7 +336,7 @@ paths:
       description: |
         Roles: admin. Who did what, newest first, one page at a time.
         Recorded actions: `user.role_change`, `user.deactivate`, `user.activate`, `course.approve`, `course.reject`, `course.archive`,
-        `report.resolve`, `report.dismiss`, `comment.remove`. Each entry is written in the same transaction as the change it records.
+        `report.resolve`, `report.dismiss`, `comment.remove`, `lesson.approve`, `lesson.reject`. Each entry is written in the same transaction as the change it records.
       parameters:
         - name: action
           in: query
@@ -350,6 +354,8 @@ paths:
                 report.resolve,
                 report.dismiss,
                 comment.remove,
+                lesson.approve,
+                lesson.reject,
               ]
         - name: actorId
           in: query
@@ -496,7 +502,8 @@ paths:
       tags: [Skills]
       operationId: listSkills
       summary: List the skill taxonomy
-      description: "Roles: learner, instructor, admin. Read-only: `skillCode` is the fixed key the BKT parameters use."
+      description: "Public (guests and every role). Read-only: `skillCode` is the fixed key the BKT parameters use."
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - name: category
           in: query
@@ -524,9 +531,11 @@ paths:
     get:
       tags: [Courses]
       operationId: listCatalog
+      security: [{}, { bearerAuth: [] }]
       summary: The course catalog (approved courses)
       description: |
-        Roles: learner, instructor, admin. `isEnrolled` tells a learner whether they are enrolled.
+        Public: guests may browse without a token. A token, if sent, must be valid (else 401).
+        `isEnrolled` tells a logged-in learner whether they are enrolled.
         Oldest course first. `q` matches the title, the description or a lesson title (case-insensitive).
       parameters:
         - name: level
@@ -690,15 +699,74 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /instructor/discussions:
+    get:
+      tags: [Discussion]
+      operationId: listMyDiscussions
+      summary: Comments on my lessons, to answer from the studio
+      description: |
+        Roles: instructor. Live top-level comments on every lesson of my courses, newest first, each
+        with its live replies. `status=unanswered` (the default) keeps the threads I haven't replied
+        to and didn't start; `all` returns every thread. A reply is posted with
+        `POST /lessons/{lessonId}/comments` and `parentId`, and shows the `instructor` role tag.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [unanswered, all], default: unanswered }
+        - name: courseId
+          in: query
+          description: Only this course of mine.
+          schema: { type: integer, minimum: 1 }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: One page of threads
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [threads, message]
+                    properties:
+                      threads:
+                        type: array
+                        items:
+                          type: object
+                          required: [lesson, course, answered, comment]
+                          properties:
+                            lesson:
+                              type: object
+                              required: [lessonId, title]
+                              properties:
+                                lessonId: { type: integer }
+                                title: { type: string }
+                            course:
+                              type: object
+                              required: [courseId, title]
+                              properties:
+                                courseId: { type: integer }
+                                title: { type: string }
+                            answered:
+                              type: boolean
+                              description: I have replied to this thread.
+                            comment: { $ref: "#/components/schemas/Comment" }
+                      message: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /courses/{courseId}:
     parameters:
       - $ref: "#/components/parameters/CourseId"
     get:
       tags: [Courses]
       operationId: getCourse
+      security: [{}, { bearerAuth: [] }]
       summary: Get a course
       description: |
-        Roles: learner, instructor, admin. Anyone can see an approved course.
+        Public for approved courses: guests may read them without a token.
         Courses in other statuses are visible only to their owner and admins (404 for everyone else).
       responses:
         "200":
@@ -927,10 +995,11 @@ paths:
     get:
       tags: [Lessons]
       operationId: listLessons
+      security: [{}, { bearerAuth: [] }]
       summary: List a course's lessons
       description: |
-        Roles: learner, instructor, admin (same visibility as the course).
-        Core lessons come first in `orderIndex` order, then remedial lessons.
+        Public, with the same visibility as the course: guests see the outline of an approved course
+        (titles, kinds, skills; never lesson content). Core lessons come first in `orderIndex` order, then remedial lessons.
         For learners, each lesson also has `progress` and `locked`.
       responses:
         "200":
@@ -1014,13 +1083,171 @@ paths:
       tags: [Lessons]
       operationId: deleteLesson
       summary: Delete a lesson
-      description: "Roles: owner. Only while the course is `draft` or `rejected`, and only if no learner has attempted its quizzes (409 otherwise)."
+      description: "Roles: owner. While the course is `draft` or `rejected`, or the lesson is `draft` or `rejected` in a live course that no learner has studied it in, and only if no learner has attempted its quizzes (409 otherwise)."
       responses:
         "200": { $ref: "#/components/responses/Message" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+
+  /lessons/{lessonId}/submit:
+    parameters:
+      - $ref: "#/components/parameters/LessonId"
+    post:
+      tags: [Lessons]
+      operationId: submitLesson
+      summary: Submit a new or unpublished lesson of an approved course
+      description: |
+        Roles: instructor (the course's owner). `draft` | `rejected` → `pending_review`. Only in an approved course
+        (otherwise the whole course is submitted), and the lesson needs text, a passage or a quiz. While it waits, it
+        can't be edited.
+      responses:
+        "200":
+          description: Lesson submitted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LessonResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /lessons/{lessonId}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/LessonId"
+    post:
+      tags: [Lessons]
+      operationId: withdrawLesson
+      summary: Take a lesson back from review
+      description: "Roles: instructor (the course's owner). `pending_review` → `draft`, so it can be edited again."
+      responses:
+        "200":
+          description: Lesson withdrawn
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LessonResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /lessons/{lessonId}/unpublish:
+    parameters:
+      - $ref: "#/components/parameters/LessonId"
+    post:
+      tags: [Lessons]
+      operationId: unpublishLesson
+      summary: Unpublish a live lesson to change it
+      description: |
+        Roles: instructor (the course's owner). `published` → `draft`, only in an approved course. Learners stop seeing
+        the lesson (their progress and attempts are kept) until it is submitted and an admin approves it again; they are
+        then told it was updated.
+      responses:
+        "200":
+          description: Lesson unpublished
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LessonResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /lessons/{lessonId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/LessonId"
+    post:
+      tags: [Lessons]
+      operationId: approveLesson
+      summary: Approve a lesson added to an approved course
+      description: |
+        Roles: admin. `pending_review` → `published`: learners see it in the course from now on. Written to the audit
+        log (`lesson.approve`); the instructor gets `lesson.approved` and every enrolled learner `course.new_lessons`.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApproveInput" }
+      responses:
+        "200":
+          description: Lesson approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LessonResult" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /lessons/{lessonId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/LessonId"
+    post:
+      tags: [Lessons]
+      operationId: rejectLesson
+      summary: Send a lesson back with feedback
+      description: |
+        Roles: admin. `pending_review` → `rejected`, with the feedback the instructor sees on the lesson. Written to the
+        audit log (`lesson.reject`); the instructor gets `lesson.rejected`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RejectInput" }
+      responses:
+        "200":
+          description: Lesson rejected
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LessonResult" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /admin/lessons:
+    get:
+      tags: [Admin]
+      operationId: listPendingLessons
+      summary: Lessons added to approved courses, waiting for review
+      description: "Roles: admin. Oldest submission first."
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: One page of lessons waiting for review
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [lessons, message]
+                    properties:
+                      lessons:
+                        type: array
+                        items:
+                          type: object
+                          required: [lessonId, title, kind, submittedAt, course]
+                          properties:
+                            lessonId: { type: integer }
+                            title: { type: string }
+                            kind: { $ref: "#/components/schemas/LessonKind" }
+                            submittedAt: { type: [string, "null"], format: date-time }
+                            course:
+                              type: object
+                              required: [courseId, title, instructorName]
+                              properties:
+                                courseId: { type: integer }
+                                title: { type: string }
+                                instructorName: { type: [string, "null"] }
+                      message: { type: string }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /lessons/{lessonId}/progress:
     parameters:
@@ -2106,7 +2333,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example:
-            error: { message: Only draft or rejected courses can be edited }
+            error: { message: "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it" }
     TooManyRequests:
       description: Too many attempts from this address; try again later
       content:
@@ -2449,7 +2676,8 @@ components:
     # ----- Lessons -----
     Lesson:
       type: object
-      required: [lessonId, courseId, title, kind, orderIndex, skills]
+      required:
+        [lessonId, courseId, title, kind, orderIndex, status, reviewFeedback, submittedAt, skills]
       properties:
         lessonId: { type: integer }
         courseId: { type: integer }
@@ -2457,6 +2685,21 @@ components:
         kind: { $ref: "#/components/schemas/LessonKind" }
         orderIndex:
           { type: integer, minimum: 0, description: Position among lessons of the same kind. }
+        status:
+          type: string
+          enum: [published, draft, pending_review, rejected]
+          description: |
+            The lesson's own review state. A lesson added to an approved course starts as `draft`, is submitted
+            (`pending_review`) and reaches learners once an admin approves it (`published`); `rejected` comes with
+            `reviewFeedback`. Lessons of a course that isn't approved yet are `published` and reviewed with the course;
+            approving a course publishes all its lessons. Learners and guests only ever get `published` lessons.
+        reviewFeedback:
+          type: [string, "null"]
+          description: The admin's feedback on the last lesson review. Null for learners.
+        submittedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When the lesson was last submitted for review. Null for learners.
         skills:
           type: array
           items: { $ref: "#/components/schemas/SkillTag" }
@@ -2558,11 +2801,16 @@ components:
         content:
           type: [string, "null"]
           description: Reading text, or the transcript of audio or video.
-        mediaPath: { type: [string, "null"], description: Storage object path. }
+        mediaPath:
+          type: [string, "null"]
+          description: Storage object path. Paths starting with `seed/` are the seed courses' media, which ship with the frontend.
         mediaUrl:
           type: [string, "null"]
-          format: uri
-          description: Signed URL to play the media, valid for 1 hour. Generated on every read. Null for reading text, or when the file can't be signed (for example it was never uploaded).
+          format: uri-reference
+          description: >-
+            Signed URL to play the media, valid for 1 hour. Generated on every read. Null for reading text,
+            or when the file can't be signed (for example it was never uploaded). For a `seed/` path it is the
+            relative URL `/media/<mediaPath>`, served by the frontend.
         orderIndex: { type: integer }
       example:
         passageId: 1
@@ -3656,7 +3904,10 @@ components:
           description: |
             `course.approved`, `course.rejected` (to the instructor), `course.new_lessons` (to enrolled learners),
             `attempt.feedback` and `attempt.time_up` (to the learner: an attempt the time limit closed and graded),
-            `comment.reply` (to the parent comment's author), `report.handled` (to the reporter).
+            `lesson.approved` and `lesson.rejected` (to the instructor, for a lesson added to an approved course),
+            `comment.reply` (to the parent comment's author and everyone who replied in the thread before), `comment.new` (to the course's instructor, for a
+            new top-level comment on one of their lessons), `course.live_edit` (to admins, when an instructor edits a live
+            course's details), `report.handled` (to the reporter).
         title: { type: string }
         body: { type: [string, "null"] }
         link:

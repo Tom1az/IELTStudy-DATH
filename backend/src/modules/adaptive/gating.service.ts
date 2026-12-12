@@ -69,7 +69,8 @@ export const gateCourseLessons = (
 
 // The gates of one course for one learner
 export const computeCourseLessonGates = async (userId: number, courseId: number) => {
-  const lessons = await orm.Lessons.where({ courseId }).all();
+  // Lessons still in review aren't part of the sequence yet
+  const lessons = await orm.Lessons.where({ courseId, status: "published" }).all();
   if (lessons.length === 0) return new Map<number, LessonGate>();
   const lessonIds = lessons.map((l) => l.lessonId);
 

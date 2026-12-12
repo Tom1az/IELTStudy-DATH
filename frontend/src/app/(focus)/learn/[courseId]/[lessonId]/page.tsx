@@ -10,10 +10,13 @@ import type { SkillCategory } from "@/lib/types";
 import { useAsync } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth-context";
 import { SKILL_META, cx } from "@/lib/format";
-import { ErrorState, LinkedText, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
+import { ErrorState, PageLoader, ProgressBar, Spinner, useToast } from "@/components/ui";
+import { AudioPlayer } from "@/components/media/AudioPlayer";
+import { TextWithMedia, mediaIn } from "@/components/media/TextWithMedia";
 import { SkillIcon } from "@/components/learning/SkillIcon";
 import { LessonDiscussion } from "@/components/community/LessonDiscussion";
 import { ReportButton } from "@/components/community/ReportButton";
+import { NotificationBell } from "@/components/community/NotificationBell";
 
 function Sidebar({ view, onNavigate }: { view: LessonView; onNavigate?: () => void }) {
   const [openSkill, setOpenSkill] = useState<SkillCategory | null>(view.lesson.skill);
@@ -72,17 +75,17 @@ function Sidebar({ view, onNavigate }: { view: LessonView; onNavigate?: () => vo
 }
 
 /** The lesson's reading texts, recordings and videos. For audio and video, `content` is the transcript. */
-function Passages({ passages }: { passages: LessonPassage[] }) {
+function Passages({ passages, shownMedia }: { passages: LessonPassage[]; shownMedia: string[] }) {
   return (
     <div className="mt-6 space-y-4">
       {passages.map((p) => (
         <section key={p.id} className="rounded-2xl border border-line bg-white p-5">
           {p.title && <h3 className="text-lg font-extrabold">{p.title}</h3>}
-          {p.type === "listening_audio" && (p.mediaUrl ? <audio controls src={p.mediaUrl} className="mt-3 w-full" /> : <p className="mt-2 text-sm text-ink-muted">The recording isn&apos;t available.</p>)}
-          {p.type === "video" && (p.mediaUrl ? <video controls src={p.mediaUrl} className="mt-3 w-full rounded-lg bg-black" playsInline /> : <p className="mt-2 text-sm text-ink-muted">The video isn&apos;t available.</p>)}
+          {p.type === "listening_audio" && (p.mediaUrl ? <div className="mt-3"><AudioPlayer src={p.mediaUrl} title={p.title} tone="light" /></div> : <p className="mt-2 text-sm text-ink-muted">The recording isn&apos;t available.</p>)}
+          {p.type === "video" && (p.mediaUrl ? <video controls preload="metadata" playsInline src={p.mediaUrl} className="mt-3 aspect-video w-full rounded-lg bg-ink" /> : <p className="mt-2 text-sm text-ink-muted">The video isn&apos;t available.</p>)}
           {p.content && (
             p.type === "reading_text"
-              ? <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink"><LinkedText text={p.content} /></p>
+              ? <div className="mt-3"><TextWithMedia text={p.content} skip={shownMedia} className="text-[15px] leading-relaxed text-ink" /></div>
               : <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold text-brand">Show transcript</summary><p className="mt-2 whitespace-pre-line leading-relaxed text-ink">{p.content}</p></details>
           )}
         </section>
@@ -98,12 +101,16 @@ export default function LessonPage() {
   const { data: view, error, loading, reload } = useAsync(() => lessonApi.get(courseId, lessonId), [courseId, lessonId, user?.id]);
   const [completing, setCompleting] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  // Staff open a lesson to preview it: take them back to where they edit or review it
+  const exit = user?.role === "instructor" ? { href: `/instructor/lessons/${lessonId}`, label: "Back to the lesson editor" }
+    : user?.role === "admin" ? { href: `/admin/courses/${courseId}`, label: "Back to the course review" }
+    : { href: `/courses/${courseId}`, label: "Back to course" };
 
   if (loading && !view) return <PageLoader label="Loading lesson…" />;
   if (error || !view) {
     return (
       <div className="min-h-screen bg-ivory">
-        <div className="border-b border-line bg-white px-4 py-4"><Link href={`/courses/${courseId}`} className="flex items-center gap-2 text-sm font-semibold text-ink"><ChevronLeft className="h-4 w-4" /> Back to course</Link></div>
+        <div className="border-b border-line bg-white px-4 py-4"><Link href={exit.href} className="flex items-center gap-2 text-sm font-semibold text-ink"><ChevronLeft className="h-4 w-4" /> {exit.label}</Link></div>
         <ErrorState error={error} onRetry={reload} />
       </div>
     );
@@ -129,16 +136,20 @@ export default function LessonPage() {
   return (
     <div className="flex min-h-screen flex-col bg-ivory">
       <header className="sticky top-0 z-30 flex h-[60px] items-center gap-3 border-b border-line bg-white px-4 text-ink md:px-6">
-        <Link href={`/courses/${course.id}`} className="flex min-w-0 items-center gap-2 text-[15px] font-bold hover:underline">
-          <ChevronLeft className="h-4 w-4 shrink-0" /> <span className="truncate">{course.title}</span>
+        <Link href={exit.href} title={exit.label} className="flex min-w-0 items-center gap-2 text-[15px] font-bold hover:underline">
+          <ChevronLeft className="h-4 w-4 shrink-0" /> <span className="truncate">{user && user.role !== "learner" ? exit.label : course.title}</span>
         </Link>
         <button className="ml-2 rounded-md p-1.5 hover:bg-brand-tint lg:hidden" onClick={() => setDrawer(true)} aria-label="Show course content"><ListTree className="h-4 w-4" /></button>
-        {enrollment && (
-          <div className="ml-auto flex items-center gap-3 md:gap-4">
-            <div className="hidden w-[170px] sm:block"><ProgressBar value={view.progress.done} max={view.progress.total} color="bg-brand" track="bg-brand-tint" height="h-1.5" label="Course progress" /></div>
-            <span className="whitespace-nowrap text-xs font-semibold md:text-[13px]">{view.progress.done} of {view.progress.total} lessons complete</span>
-          </div>
-        )}
+        <div className="ml-auto flex items-center gap-3 md:gap-4">
+          {enrollment && (
+            <>
+              <div className="hidden w-[170px] sm:block"><ProgressBar value={view.progress.done} max={view.progress.total} color="bg-brand" track="bg-brand-tint" height="h-1.5" label="Course progress" /></div>
+              <span className="whitespace-nowrap text-xs font-semibold md:text-[13px]">{view.progress.done} of {view.progress.total} lessons complete</span>
+            </>
+          )}
+          {/* Replies to the learner's comments arrive while they study */}
+          {user && <NotificationBell />}
+        </div>
       </header>
 
       <div className="flex flex-1">
@@ -172,8 +183,8 @@ export default function LessonPage() {
               </div>
             ) : (
               <>
-                {lesson.content && <p className="mt-6 whitespace-pre-line text-[15px] leading-relaxed text-ink"><LinkedText text={lesson.content} /></p>}
-                {view.passages.length > 0 && <Passages passages={view.passages} />}
+                {lesson.content && <div className="mt-6"><TextWithMedia text={lesson.content} className="text-[15px] leading-relaxed text-ink" /></div>}
+                {view.passages.length > 0 && <Passages passages={view.passages} shownMedia={mediaIn(lesson.content ?? "").map((m) => m.key)} />}
               </>
             )}
 

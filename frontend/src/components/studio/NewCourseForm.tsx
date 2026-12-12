@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { BackButton } from "@/components/layout/BackButton";
 import { useState } from "react";
 import { ApiError, instructorApi } from "@/lib/api";
 import type { BackendCourseLevel } from "@/lib/api/backend-types";
@@ -32,6 +33,7 @@ export function NewCourseForm() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      <BackButton fallback="/instructor/courses" className="mb-4" />
       <PageHeader eyebrow="Instructor studio" title="New course">Courses start as drafts. Add lessons, then submit the course for admin review.</PageHeader>
       <form className="card space-y-5 p-6" onSubmit={submit} noValidate>
         <TextInput label="Course title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} error={errs.title} placeholder="e.g. IELTS Speaking Booster" />
