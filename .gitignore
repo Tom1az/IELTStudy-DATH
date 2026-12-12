@@ -25,3 +25,6 @@ proposal_VI.pdf
 # Downloaded data sets (EdNet is about 780,000 files); see backend/ml/README.md
 backend/ml/data/
 __pycache__/
+
+# Uploads kept on this machine in local development without Supabase
+backend/uploads/

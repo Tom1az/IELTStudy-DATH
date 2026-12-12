@@ -73,10 +73,21 @@ describe("createUploadTicket", () => {
     await expect(createUploadTicket(2, "part1.mp3")).rejects.toThrow("Bucket not found");
   });
 
-  it("throws when Storage isn't configured", async () => {
+  it("throws in production when Storage isn't configured", async () => {
     notConfigured();
+    vi.stubEnv("NODE_ENV", "production");
 
     await expect(createUploadTicket(2, "part1.mp3")).rejects.toThrow("not configured");
+    expect(bucket.createSignedUploadUrl).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the file on this machine in development when Storage isn't configured", async () => {
+    notConfigured();
+
+    const ticket = await createUploadTicket(2, "part1.mp3");
+    expect(ticket.path).toMatch(/^local\/2\/[0-9a-f-]+-part1\.mp3$/);
+    expect(ticket.uploadUrl).toMatch(/^\/api\/v1\/uploads\/local\?token=/);
     expect(bucket.createSignedUploadUrl).not.toHaveBeenCalled();
   });
 });
