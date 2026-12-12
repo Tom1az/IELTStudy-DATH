@@ -15,7 +15,7 @@ import type { Json } from "../modules/questions/questions.service.ts";
 import { courses, diagnostic, type QuestionGroup, type SeedQuestion } from "./seed-data.ts";
 import { createLessonPassage, type Orm } from "./seed-helpers.ts";
 import { lessonMediaFor } from "./seed-media.ts";
-import { mockTests } from "./seed-mock-tests-data.ts";
+import { realTests } from "./seed-mock-tests.ts";
 
 type Option = { id: string; text: string };
 type Report = {
@@ -191,7 +191,7 @@ export const syncSeedContent = async (orm: Orm): Promise<Report> => {
 
 // The mock tests: course description, lesson texts, question sheets (passages) and questions
 const syncMockTests = async (orm: Orm, report: Report) => {
-  for (const test of mockTests) {
+  for (const test of realTests) {
     const course = await orm.Courses.first({ title: varchar<255>(test.title) });
     if (!course) continue; // not added to this database; `npm run seed:mock-tests` adds it
     if (course.description !== test.description) {

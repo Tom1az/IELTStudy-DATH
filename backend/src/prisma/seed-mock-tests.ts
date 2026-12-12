@@ -1,4 +1,6 @@
-// Adds the four real IELTS mock tests (seed-mock-tests-data.ts) as approved courses.
+// Adds the real IELTS tests as approved courses: the four Cambridge mock tests
+// (seed-mock-tests-data.ts), the full practice tests from the shared collection
+// (seed-actual-tests-data.ts) and the Writing question banks (seed-writing-bank-data.ts).
 //
 // `npm run seed` calls seedMockTests() on a fresh database. To add them to a database that
 // already has data (yours, or staging), run `npm run seed:mock-tests`: it skips a mock test whose
@@ -8,6 +10,10 @@ import { varchar } from "../shared/db-types.ts";
 import { createLesson, createQuizQuestions, loadSkillIds } from "./seed-helpers.ts";
 import type { Orm, SkillIdOf } from "./seed-helpers.ts";
 import { mockTests } from "./seed-mock-tests-data.ts";
+import { actualTests } from "./seed-actual-tests-data.ts";
+import { writingTask1Bank, writingTask2Bank } from "./seed-writing-bank-data.ts";
+
+export const realTests = [...mockTests, ...actualTests, writingTask1Bank, writingTask2Bank];
 
 type Staff = { instructorId: number; adminId: number };
 
@@ -16,7 +22,7 @@ export const seedMockTests = async (orm: Orm, skillIdOf: SkillIdOf, staff: Staff
   const created: string[] = [];
   const now = Temporal.Now.instant();
 
-  for (const test of mockTests) {
+  for (const test of realTests) {
     const title = varchar<255>(test.title);
     if (await orm.Courses.first({ title })) continue;
 
@@ -82,8 +88,8 @@ if (import.meta.main) {
     });
     console.log(
       created.length > 0
-        ? `Added ${created.length} mock tests: ${created.join(", ")}.`
-        : "The mock tests are already in the database; nothing added.",
+        ? `Added ${created.length} courses: ${created.join(", ")}.`
+        : "These courses are already in the database; nothing added.",
     );
   } finally {
     await db.close();

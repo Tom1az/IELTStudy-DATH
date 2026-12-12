@@ -1,5 +1,5 @@
 // Seeds a freshly migrated database: users, skill taxonomy, the diagnostic, three courses written
-// for the project and the four real IELTS mock tests (seed-mock-tests.ts).
+// for the project and the real IELTS tests and Writing question banks (seed-mock-tests.ts).
 // Everything runs in one transaction, so if any step or check fails, nothing is saved.
 import bcrypt from "bcrypt";
 import { db } from "./db.ts";
