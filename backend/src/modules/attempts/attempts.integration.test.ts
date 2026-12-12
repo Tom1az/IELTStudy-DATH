@@ -324,7 +324,7 @@ describe("POST /api/v1/attempts/:attemptId/submit", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("locks an answered diagnostic question against edits (409)", async () => {
+  it("saves an edit to an answered diagnostic question as a new version, and keeps the learner's result", async () => {
     const { user: admin } = await createTestUser({ role: "admin" });
     const question = await createTestQuestion({ createdById: admin.userId });
     const diagnostic = await createTestQuiz({
@@ -341,7 +341,23 @@ describe("POST /api/v1/attempts/:attemptId/submit", () => {
       .set("Authorization", authHeader(admin.userId))
       .send({ questionText: "Edited after it was answered" });
 
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
+    const copyId = res.body.question.questionId as number;
+    expect(copyId).not.toBe(question.questionId);
+    const links = await db.orm.public.QuizQuestions.where({ quizId: diagnostic.quizId }).all();
+    expect(links.map((l) => l.questionId)).toEqual([copyId]);
+
+    // The learner's result still shows the question as they answered it
+    const result = await request(app)
+      .get(`/api/v1/attempts/${attemptId}`)
+      .set("Authorization", authHeader(learner.userId));
+    expect(result.body.result.responses).toMatchObject([
+      {
+        questionId: question.questionId,
+        questionText: "The library opens at nine.",
+        isCorrect: true,
+      },
+    ]);
   });
 });
 

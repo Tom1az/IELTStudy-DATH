@@ -176,16 +176,11 @@ export const assertCanUsePassage = async (passageId: number, user: PublicUser) =
   }
 };
 
-// Locked content (docs/ERD.md): a question can't change or be deleted
-// 1. once learners have answered it, so past grades and the BKT response logs stay consistent;
-// 2. while a quiz of a locked lesson uses it (courses.service, assertEditable). The diagnostic belongs to
-//    no course, so only rule 1 locks its questions.
+// Locked content (docs/ERD.md): a question can't change or be deleted while a quiz of a locked
+// lesson uses it (courses.service, assertEditable). The diagnostic belongs to no course, so its
+// questions are never locked this way. A question learners have answered can still change: the
+// change goes into a new copy (replaceAnsweredQuestion), and their answers keep the original.
 export const assertQuestionEditable = async (questionId: number) => {
-  const response = await orm.QuestionResponses.where({ questionId }).first();
-  if (response) {
-    throw httpError(409, "Learners have answered this question");
-  }
-
   // Follow question -> quizzes -> lessons -> courses, one query per step
   const links = await orm.QuizQuestions.where({ questionId }).select("quizId").all();
   if (links.length === 0) return;
@@ -225,5 +220,80 @@ export const assertQuestionEditable = async (questionId: number) => {
           : "A lesson waiting for review uses this question"
         : "A quiz in a course that is waiting for review or archived uses this question",
     );
+  }
+};
+
+// ----- Answered questions -----
+
+export const isAnswered = async (questionId: number) =>
+  (await orm.QuestionResponses.first({ questionId })) !== null;
+
+type QuestionRow = NonNullable<Awaited<ReturnType<typeof orm.Questions.first>>>;
+type QuestionChanges = Partial<
+  Pick<
+    QuestionRow,
+    | "passageId"
+    | "questionType"
+    | "questionText"
+    | "options"
+    | "answerKey"
+    | "explanation"
+    | "difficulty"
+  >
+>;
+
+// Changes a question learners have answered without touching their answers: the changed question
+// is a new copy that takes the original's place in every quiz, and the original (with the answers
+// and grades that refer to it) is kept out of the bank (questions.controller, listQuestions).
+// The quizzes' past attempts are frozen first (quizzes.service, freezeAttempts).
+export const replaceAnsweredQuestion = async (
+  tx: Orm,
+  original: QuestionRow,
+  changes: QuestionChanges,
+  skills: SkillWeight[] | undefined,
+  freezeAttempts: (tx: Orm, quizId: number) => Promise<unknown>,
+) => {
+  const copy = await tx.Questions.create({
+    passageId: original.passageId,
+    createdById: original.createdById,
+    questionType: original.questionType,
+    questionText: original.questionText,
+    options: original.options,
+    answerKey: original.answerKey,
+    explanation: original.explanation,
+    difficulty: original.difficulty,
+    ...changes,
+  });
+  const tags =
+    skills ??
+    (await tx.QuestionSkills.where({ questionId: original.questionId }).all()).map((tag) => ({
+      skillId: tag.skillId,
+      weight: tag.weight,
+    }));
+  await replaceQuestionSkills(tx, copy.questionId, tags);
+
+  await moveOutOfQuizzes(tx, original.questionId, copy.questionId, freezeAttempts);
+  return copy;
+};
+
+// Takes a question out of every quiz, putting `replacementId` in its place if given. Each quiz's
+// past attempts are frozen first, so they keep the question.
+export const moveOutOfQuizzes = async (
+  tx: Orm,
+  questionId: number,
+  replacementId: number | null,
+  freezeAttempts: (tx: Orm, quizId: number) => Promise<unknown>,
+) => {
+  const links = await tx.QuizQuestions.where({ questionId }).all();
+  for (const link of links) {
+    await freezeAttempts(tx, link.quizId);
+    await tx.QuizQuestions.where({ quizId: link.quizId, questionId }).delete();
+    if (replacementId !== null) {
+      await tx.QuizQuestions.create({
+        quizId: link.quizId,
+        questionId: replacementId,
+        orderIndex: link.orderIndex,
+      });
+    }
   }
 };

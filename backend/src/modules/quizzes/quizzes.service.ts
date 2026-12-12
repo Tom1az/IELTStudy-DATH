@@ -85,20 +85,40 @@ export const findOwnQuiz = async (quizId: number, user: PublicUser) => {
   return { quiz, course, lesson };
 };
 
-// Locked content: a quiz changes only while its course is draft or rejected (the diagnostic has
-// no course), and never once learners have attempted it
+// Locked content: a quiz changes only while its lesson can (courses.service, assertEditable; the
+// diagnostic has no course). A quiz learners have taken can change too: its past attempts keep
+// the questions they were taken with (freezeAttempts), so their grades and reviews stay as they were.
 export const assertQuizEditable = async (
-  quiz: QuizRow,
+  _quiz: QuizRow,
   course: CourseRow | null,
   lesson: { status: LessonStatus } | null = null,
 ) => {
   if (course !== null) {
     assertEditable(course, lesson ?? undefined);
   }
-  const attempt = await orm.QuizAttempts.where({ quizId: quiz.quizId }).first();
-  if (attempt) {
-    throw httpError(409, "Learners have attempted this quiz");
+};
+
+// Before a quiz's question list changes: attempts from before quiz_attempts.question_ids get the
+// list they were taken with (the quiz's current one, which couldn't change until now), and
+// unfinished attempts are discarded: they hold no graded answers, and the learner starts again
+// on the new questions.
+export const freezeAttempts = async (tx: Orm, quizId: number) => {
+  const current = (
+    await tx.QuizQuestions.where({ quizId })
+      .orderBy((qq) => qq.orderIndex.asc())
+      .all()
+  ).map((link) => link.questionId);
+  const attempts = await tx.QuizAttempts.where({ quizId }).all();
+  for (const attempt of attempts) {
+    if (attempt.completedAt === null) {
+      await tx.QuizAttempts.where({ attemptId: attempt.attemptId }).delete();
+    } else if (!Array.isArray(attempt.questionIds)) {
+      await tx.QuizAttempts.where({ attemptId: attempt.attemptId }).update({
+        questionIds: current,
+      });
+    }
   }
+  return current;
 };
 
 // Every question must exist (400 otherwise), and instructors may only use questions they created
@@ -125,6 +145,10 @@ export const assertCanUseQuestions = async (questionIds: number[], user: PublicU
 
 // Replaces a quiz's whole question list. The position in `questionIds` is the question's order.
 export const replaceQuizQuestions = async (tx: Orm, quizId: number, questionIds: number[]) => {
+  const current = await freezeAttempts(tx, quizId);
+  if (current.length === questionIds.length && current.every((id, i) => id === questionIds[i])) {
+    return;
+  }
   await tx.QuizQuestions.where({ quizId }).deleteAll();
   for (let index = 0; index < questionIds.length; index++) {
     await tx.QuizQuestions.create({ quizId, questionId: questionIds[index]!, orderIndex: index });

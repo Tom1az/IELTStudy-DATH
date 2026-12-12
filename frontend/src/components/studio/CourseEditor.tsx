@@ -347,7 +347,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       )}
       {course.status === "approved" && (
         <Alert tone="info" className="mt-4">
-          This course is live. Changes to its details reach learners as soon as you save, and admins are told. Lessons go through review: a new lesson starts as a draft, and editing a live lesson takes it down until an admin approves your changes. Submit each one when it&apos;s ready. Questions learners have answered and quizzes they have taken stay as they are.
+          This course is live. Changes to its details reach learners as soon as you save, and admins are told. Lessons go through review: a new lesson starts as a draft, and editing a live lesson takes it down until an admin approves your changes. Submit each one when it&apos;s ready. Quizzes learners have taken can change too: their past results keep the questions they answered.
         </Alert>
       )}
 

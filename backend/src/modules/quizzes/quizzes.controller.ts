@@ -157,6 +157,13 @@ const deleteQuiz = async (req: Request, res: Response) => {
   const { quiz, course, lesson } = await findOwnQuiz(req.value!.params!.quizId, req.user!);
   await assertQuizEditable(quiz, course, lesson);
 
+  // Past attempts keep their quiz: change its questions instead
+  if (await orm.QuizAttempts.first({ quizId: quiz.quizId })) {
+    throw httpError(
+      409,
+      "Learners have attempted this quiz, so it can't be deleted. Edit it instead",
+    );
+  }
   await orm.Quizzes.where({ quizId: quiz.quizId }).delete();
 
   return res.status(200).json({ message: "Quiz deleted" });

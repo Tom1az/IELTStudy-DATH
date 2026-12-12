@@ -85,28 +85,45 @@ export const toQuestionForLearner = (row: QuestionRow) => ({
   options: row.options,
 });
 
-// The quiz's questions in quiz order
-export const loadQuizQuestions = async (quizId: number) => {
-  const links = await orm.QuizQuestions.where({ quizId })
-    .orderBy((qq) => qq.orderIndex.asc())
-    .all();
-  if (links.length === 0) return [];
-
-  const rows = await orm.Questions.where((q) =>
-    q.questionId.in(links.map((link) => link.questionId)),
-  ).all();
+// Questions by id, in the order given (ids of deleted questions are skipped)
+export const loadQuestionsByIds = async (questionIds: number[]) => {
+  if (questionIds.length === 0) return [];
+  const rows = await orm.Questions.where((q) => q.questionId.in(questionIds)).all();
   const questionsById = new Map<number, QuestionRow>();
   for (const row of rows) {
     questionsById.set(row.questionId, row);
   }
 
   const ordered: QuestionRow[] = [];
-  for (const link of links) {
-    const question = questionsById.get(link.questionId);
+  for (const questionId of questionIds) {
+    const question = questionsById.get(questionId);
     if (question) ordered.push(question);
   }
   return ordered;
 };
+
+// The quiz's question ids in quiz order
+export const loadQuizQuestionIds = async (quizId: number) => {
+  const links = await orm.QuizQuestions.where({ quizId })
+    .orderBy((qq) => qq.orderIndex.asc())
+    .all();
+  return links.map((link) => link.questionId);
+};
+
+// The quiz's questions in quiz order
+export const loadQuizQuestions = async (quizId: number) =>
+  loadQuestionsByIds(await loadQuizQuestionIds(quizId));
+
+// An attempt's question ids: the quiz's questions when it started (quiz_attempts.question_ids),
+// or, for an attempt from before that column, the quiz's questions now (unchanged since: a quiz
+// is frozen into its attempts before it changes, quizzes.service freezeAttempts)
+export const attemptQuestionIds = async (attempt: { quizId: number; questionIds: unknown }) =>
+  Array.isArray(attempt.questionIds)
+    ? (attempt.questionIds as number[])
+    : loadQuizQuestionIds(attempt.quizId);
+
+export const loadAttemptQuestions = async (attempt: { quizId: number; questionIds: unknown }) =>
+  loadQuestionsByIds(await attemptQuestionIds(attempt));
 
 // The passages the questions refer to, each listed once, in the order the questions first use them
 const loadQuizPassages = async (questions: QuestionRow[]) => {
