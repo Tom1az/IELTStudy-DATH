@@ -107,8 +107,8 @@ The first request after the service wakes takes about a minute.
 
 | Suite | Count | Command |
 | --- | --- | --- |
-| Backend unit + integration (real Postgres) | 271 tests, 29 files | `cd backend && npm test` |
-| Frontend unit | 18 tests | `cd frontend && npm test` |
+| Backend unit + integration (real Postgres) | 284 tests, 31 files | `cd backend && npm test` |
+| Frontend unit | 24 tests, 4 files | `cd frontend && npm test` |
 | End-to-end (Playwright, desktop + mobile) | 14 tests | `cd frontend && npm run test:e2e` (backend running, seed loaded, `RATE_LIMIT_DISABLED=1`) |
 
 CI also migrates an empty database and runs the seed, so every migration is checked from scratch.

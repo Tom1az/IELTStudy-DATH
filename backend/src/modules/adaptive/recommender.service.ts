@@ -81,11 +81,12 @@ const skillsOfAttempt = async (orm: Orm, attemptId: number) => {
   const skills = new Set<number>();
   const attempt = await orm.QuizAttempts.first({ attemptId });
   if (!attempt) return skills;
-  const links = await orm.QuizQuestions.where({ quizId: attempt.quizId }).all();
-  if (links.length === 0) return skills;
-  const tags = await orm.QuestionSkills.where((qs) =>
-    qs.questionId.in(links.map((l) => l.questionId)),
-  ).all();
+  // The quiz's questions when the attempt started (null on attempts from before that was kept)
+  const questionIds = Array.isArray(attempt.questionIds)
+    ? (attempt.questionIds as number[])
+    : (await orm.QuizQuestions.where({ quizId: attempt.quizId }).all()).map((l) => l.questionId);
+  if (questionIds.length === 0) return skills;
+  const tags = await orm.QuestionSkills.where((qs) => qs.questionId.in(questionIds)).all();
   for (const tag of tags) skills.add(tag.skillId);
   return skills;
 };

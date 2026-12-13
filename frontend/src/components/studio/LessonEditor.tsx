@@ -283,7 +283,7 @@ export function LessonEditor({ lessonId }: { lessonId: string }) {
           setDeletingQuestion(null);
           try { await instructorApi.removeQuestion(target.quiz, target.question.questionId); toast("Question deleted."); reload(true); } catch (e) { toast((e as Error).message, "error"); }
         }}
-        body={<>Removing the quiz&apos;s last question deletes the quiz. Both are blocked once learners have attempted the quiz.</>} />
+        body={<>Learners who already answered it keep it in their past results. Removing the quiz&apos;s last question deletes the quiz, which isn&apos;t possible once learners have taken it.</>} />
     </div>
   );
 }

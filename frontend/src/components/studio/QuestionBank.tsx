@@ -22,8 +22,8 @@ const TYPE_LABEL: Record<BackendQuestionType, string> = {
 /**
  * Real backend: my questions (all questions for admins), filtered by skill and type. New questions
  * written here belong to no lesson yet: add them to a quiz from the lesson editor ("Add from the
- * question bank"). A question learners have answered, or one in a course under review, is locked
- * (the API says why).
+ * question bank"). A question used by a live lesson, or by one under review, is locked (the API
+ * says why). Editing one learners have answered saves a new version; their answers keep the old one.
  */
 export function QuestionBank() {
   const toast = useToast();

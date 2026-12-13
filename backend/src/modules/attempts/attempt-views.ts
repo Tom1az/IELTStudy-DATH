@@ -8,7 +8,7 @@ import type { Json } from "../questions/questions.service.ts";
 import {
   buildQuizSummaries,
   loadQuestionSkillTags,
-  loadQuizQuestions,
+  loadAttemptQuestions,
 } from "../quizzes/quiz-views.ts";
 import type { QuizSummary } from "../quizzes/quiz-views.ts";
 import type { QuizRow } from "../quizzes/quizzes.service.ts";
@@ -25,6 +25,7 @@ export type AttemptRow = {
   totalScore: number | null;
   maxScore: number;
   masteryChanges: Json | null;
+  questionIds: Json | null;
 };
 
 // The question_responses columns the review screen needs
@@ -67,10 +68,11 @@ const toScorePercent = (row: AttemptRow) => {
   return Math.round((row.totalScore / row.maxScore) * 1000) / 10;
 };
 
-// One ResponseResult per quiz question, in quiz order. A skipped question has no
-// question_responses row, so it is listed with userAnswer null and counts as wrong.
+// One ResponseResult per question of the attempt (the quiz's when it started), in quiz order.
+// A skipped question has no question_responses row, so it is listed with userAnswer null and
+// counts as wrong.
 const buildResponseResults = async (row: AttemptRow) => {
-  const questions = await loadQuizQuestions(row.quizId);
+  const questions = await loadAttemptQuestions(row);
   const tagsByQuestion = await loadQuestionSkillTags(
     questions.map((question) => question.questionId),
   );

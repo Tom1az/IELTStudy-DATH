@@ -1,0 +1,44 @@
+[
+  {
+    "id": "column.public.quiz_attempts.question_ids",
+    "label": "Add column \"question_ids\" to \"quiz_attempts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "question_ids",
+        "table": "quiz_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"question_ids\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "quiz_attempts",
+          "question_ids"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"question_ids\"",
+        "sql": "ALTER TABLE \"public\".\"quiz_attempts\" ADD COLUMN \"question_ids\" jsonb"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"question_ids\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "quiz_attempts",
+          "question_ids"
+        ]
+      }
+    ]
+  }
+]

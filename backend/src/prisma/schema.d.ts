@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'b6ff7cdb3dca2c028fbd8524d5b51f310b942003070ee7c5415cb581fbcb96ab'>;
+  StorageHashBase<'1ed893c04c3ae770988f9892e614ac834914fea2e4460d2d1a53cf72a86fb142'>;
 export type ExecutionHash =
   ExecutionHashBase<'f66a20028e561bf574919eabc35b047d99b89d899a97b69c64b104eacd6c9f34'>;
 export type ProfileHash =
@@ -391,6 +391,7 @@ export type FieldOutputTypes = {
       readonly draftSavedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
       readonly masteryChanges: CodecTypes['pg/jsonb@1']['output'] | null;
       readonly maxScore: CodecTypes['pg/int4@1']['output'];
+      readonly questionIds: CodecTypes['pg/jsonb@1']['output'] | null;
       readonly quizId: CodecTypes['pg/int4@1']['output'];
       readonly startedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly totalScore: CodecTypes['pg/int4@1']['output'] | null;
@@ -614,6 +615,7 @@ export type FieldInputTypes = {
       readonly draftSavedAt: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
       readonly masteryChanges: CodecTypes['pg/jsonb@1']['input'] | null;
       readonly maxScore: CodecTypes['pg/int4@1']['input'];
+      readonly questionIds: CodecTypes['pg/jsonb@1']['input'] | null;
       readonly quizId: CodecTypes['pg/int4@1']['input'];
       readonly startedAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly totalScore: CodecTypes['pg/int4@1']['input'] | null;
@@ -837,6 +839,7 @@ export type StorageColumnTypes = {
       readonly draft_saved_at: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
       readonly mastery_changes: CodecTypes['pg/jsonb@1']['output'] | null;
       readonly max_score: CodecTypes['pg/int4@1']['output'];
+      readonly question_ids: CodecTypes['pg/jsonb@1']['output'] | null;
       readonly quiz_id: CodecTypes['pg/int4@1']['output'];
       readonly started_at: CodecTypes['pg/timestamptz-temporal@1']['output'];
       readonly total_score: CodecTypes['pg/int4@1']['output'] | null;
@@ -1060,6 +1063,7 @@ export type StorageColumnInputTypes = {
       readonly draft_saved_at: CodecTypes['pg/timestamptz-temporal@1']['input'] | null;
       readonly mastery_changes: CodecTypes['pg/jsonb@1']['input'] | null;
       readonly max_score: CodecTypes['pg/int4@1']['input'];
+      readonly question_ids: CodecTypes['pg/jsonb@1']['input'] | null;
       readonly quiz_id: CodecTypes['pg/int4@1']['input'];
       readonly started_at: CodecTypes['pg/timestamptz-temporal@1']['input'];
       readonly total_score: CodecTypes['pg/int4@1']['input'] | null;
@@ -1324,6 +1328,7 @@ export namespace Models {
     draftSavedAt: CodecTypes['pg/timestamptz-temporal@1']['output'] | null;
     masteryChanges: CodecTypes['pg/jsonb@1']['output'] | null;
     maxScore: CodecTypes['pg/int4@1']['output'];
+    questionIds: CodecTypes['pg/jsonb@1']['output'] | null;
     quizId: CodecTypes['pg/int4@1']['output'];
     startedAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
     totalScore: CodecTypes['pg/int4@1']['output'] | null;
@@ -2932,6 +2937,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly question_ids: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly quiz_id: {
@@ -4989,6 +5000,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly questionIds: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
               readonly quizId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -5045,6 +5060,7 @@ type ContractBase = Omit<
                 readonly draftSavedAt: { readonly column: 'draft_saved_at' };
                 readonly masteryChanges: { readonly column: 'mastery_changes' };
                 readonly maxScore: { readonly column: 'max_score' };
+                readonly questionIds: { readonly column: 'question_ids' };
                 readonly quizId: { readonly column: 'quiz_id' };
                 readonly startedAt: { readonly column: 'started_at' };
                 readonly totalScore: { readonly column: 'total_score' };

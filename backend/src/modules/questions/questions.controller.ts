@@ -7,8 +7,12 @@ import {
   assertWeightsSumToOne,
   checkQuestionShape,
   findOwnQuestion,
+  isAnswered,
+  moveOutOfQuizzes,
+  replaceAnsweredQuestion,
   replaceQuestionSkills,
 } from "./questions.service.ts";
+import { freezeAttempts } from "../quizzes/quizzes.service.ts";
 import type { Json, QuestionType } from "./questions.service.ts";
 import { buildQuestion, buildQuestions } from "../quizzes/quiz-views.ts";
 import { assertSkillsExist } from "../skills/skills.service.ts";
@@ -34,6 +38,25 @@ const listQuestions = async (req: Request, res: Response) => {
   let rows = await orm.Questions.where(filters)
     .orderBy((q) => q.questionId.asc())
     .all();
+
+  // Leave out questions that were replaced or removed after learners answered them: they are in
+  // no quiz any more and are kept only for those answers (questions.service, replaceAnsweredQuestion)
+  if (rows.length > 0) {
+    const ids = rows.map((row) => row.questionId);
+    const [linked, answered] = await Promise.all([
+      orm.QuizQuestions.where((qq) => qq.questionId.in(ids))
+        .select("questionId")
+        .all(),
+      orm.QuestionResponses.where((r) => r.questionId.in(ids))
+        .select("questionId")
+        .all(),
+    ]);
+    const inQuiz = new Set(linked.map((link) => link.questionId));
+    const retired = new Set(
+      answered.map((r) => r.questionId).filter((questionId) => !inQuiz.has(questionId)),
+    );
+    rows = rows.filter((row) => !retired.has(row.questionId));
+  }
 
   // Keep only the questions tagged with this skill
   if (skillId !== undefined) {
@@ -167,6 +190,17 @@ const updateQuestion = async (req: Request, res: Response) => {
   if (explanation !== undefined) changes.explanation = explanation || null;
   if (difficulty !== undefined) changes.difficulty = difficulty;
 
+  // Learners' answers refer to the question as they saw it: the change goes into a new copy
+  if (await isAnswered(question.questionId)) {
+    const copy = await db.transaction((tx) =>
+      replaceAnsweredQuestion(tx.orm.public, question, changes, skills, freezeAttempts),
+    );
+    return res.status(200).json({
+      question: await buildQuestion(copy),
+      message: "Question updated. Learners' past answers keep the earlier version",
+    });
+  }
+
   const updated = await db.transaction(async (tx) => {
     let row = question;
     if (Object.keys(changes).length > 0) {
@@ -188,11 +222,18 @@ const updateQuestion = async (req: Request, res: Response) => {
   });
 };
 
-// Deleting a question also removes it from quizzes and from the Q-matrix (database cascade)
+// Deleting a question also removes it from quizzes and from the Q-matrix (database cascade).
+// One learners have answered stays for their history: it only leaves its quizzes (and the bank).
 const deleteQuestion = async (req: Request, res: Response) => {
   const question = await findOwnQuestion(req.value!.params!.questionId, req.user!);
   await assertQuestionEditable(question.questionId);
 
+  if (await isAnswered(question.questionId)) {
+    await db.transaction((tx) =>
+      moveOutOfQuizzes(tx.orm.public, question.questionId, null, freezeAttempts),
+    );
+    return res.status(200).json({ message: "Question removed" });
+  }
   await orm.Questions.where({ questionId: question.questionId }).delete();
 
   return res.status(200).json({ message: "Question deleted" });

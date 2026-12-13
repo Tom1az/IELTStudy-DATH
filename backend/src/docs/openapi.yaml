@@ -18,9 +18,11 @@ info:
     (admins get a `course.live_edit` notification, at most one per course an hour), but a lesson only while it is `draft`
     or `rejected`: to change a published lesson, unpublish it (`POST /lessons/{lessonId}/unpublish`), edit it and submit
     it, and learners see it again once an admin approves. Content is locked while an admin reviews it and once the course
-    is archived; a lesson learners of a live course have studied can't be deleted. Questions learners have answered and quizzes they have attempted can't
-    be edited or deleted at all, so past grades and the response logs that BKT learns from stay consistent. All of
-    these return 409.
+    is archived; a lesson learners of a live course have studied can't be deleted. All of these return 409. Quizzes
+    learners have taken and questions they have answered can still change, without rewriting the past: each attempt
+    keeps the question list it was taken with (`quiz_attempts.question_ids`), an edit to an answered question is saved
+    as a new question that replaces it in every quiz (the original stays for the answers and leaves the bank), and
+    unfinished attempts of a quiz whose questions change are discarded. A taken quiz can't be deleted.
 
     **Health.** `GET /health` (outside `/api/v1`, no token) answers `{ status, database, uptimeSeconds, version }`,
     503 when the database is unreachable. Hosts use it as their health check.
@@ -1599,7 +1601,9 @@ paths:
         Roles: owner, admin. `skills` replaces the whole list, and its weights must sum to 1.
         The `options` / `answerKey` rule is checked on the question as it will be after the edit, so changing `questionType` usually needs new `options` and `answerKey` too.
         The same `passageId` rule as creating.
-        Fails (409) once learners have answered the question, or while a quiz in a course that isn't `draft` or `rejected` uses it.
+        Fails (409) while a quiz of a locked lesson uses it (a live or reviewed lesson, or a course under review or archived).
+        Once learners have answered it, the edit is saved as a new question that replaces it in every quiz: the response's
+        `question.questionId` is then the new id.
       requestBody:
         required: true
         content:
@@ -1621,8 +1625,8 @@ paths:
       operationId: deleteQuestion
       summary: Delete a question
       description: |
-        Roles: owner, admin. The same rules as editing: fails (409) once learners have answered it,
-        or while a quiz in a course that isn't `draft` or `rejected` uses it.
+        Roles: owner, admin. The same lock as editing. A question learners have answered only leaves its quizzes
+        and the bank; it is kept for their answers.
       responses:
         "200": { $ref: "#/components/responses/Message" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1697,7 +1701,8 @@ paths:
       summary: Edit a quiz
       description: |
         Roles: owner, admin. `questionIds` replaces the whole list, with the same question rules as creating a quiz.
-        Fails (409) once learners have attempted the quiz, or if its course isn't `draft` or `rejected`.
+        Fails (409) while its lesson is locked (see editing a lesson). A quiz learners have taken can change: their attempts
+        keep the questions they were taken with, and unfinished attempts are discarded when `questionIds` changes.
       requestBody:
         required: true
         content:
@@ -1719,8 +1724,7 @@ paths:
       operationId: deleteQuiz
       summary: Delete a quiz
       description: |
-        Roles: owner, admin. The same rules as editing: fails (409) once learners have attempted it,
-        or if its course isn't `draft` or `rejected`.
+        Roles: owner, admin. The same lock as editing, and fails (409) once learners have attempted it.
       responses:
         "200": { $ref: "#/components/responses/Message" }
         "401": { $ref: "#/components/responses/Unauthorized" }

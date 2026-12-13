@@ -366,12 +366,12 @@ describe("PATCH /api/v1/questions/:questionId", () => {
     expect(complete.body.question.questionType).toBe("multiple_choice");
   });
 
-  it("returns 409 once learners have answered the question", async () => {
+  it("saves a new version once learners have answered it, and their attempt keeps the original", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
     const { user: learner } = await createTestUser();
     const course = await createTestCourse({ instructorId: instructor.userId });
     const lesson = await createTestLesson({ courseId: course.courseId });
-    const { question } = await createAnsweredQuiz({
+    const { quiz, question, attempt } = await createAnsweredQuiz({
       lessonId: lesson.lessonId,
       createdById: instructor.userId,
       learnerId: learner.userId,
@@ -380,9 +380,26 @@ describe("PATCH /api/v1/questions/:questionId", () => {
     const res = await request(app)
       .patch(`/api/v1/questions/${question.questionId}`)
       .set("Authorization", authHeader(instructor.userId))
-      .send({ questionText: "Changed" });
+      .send({ questionText: "Changed", answerKey: "true" });
 
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
+    const copyId = res.body.question.questionId as number;
+    expect(copyId).not.toBe(question.questionId);
+    expect(res.body.question).toMatchObject({ questionText: "Changed", answerKey: "true" });
+
+    // The quiz uses the new version; the attempt keeps the question it was taken with
+    const links = await db.orm.public.QuizQuestions.where({ quizId: quiz.quizId }).all();
+    expect(links.map((l) => l.questionId)).toEqual([copyId]);
+    const frozen = await db.orm.public.QuizAttempts.first({ attemptId: attempt.attemptId });
+    expect(frozen!.questionIds).toEqual([question.questionId]);
+    const original = await db.orm.public.Questions.first({ questionId: question.questionId });
+    expect(original!.questionText).toBe("The sky is green.");
+
+    // The bank lists the new version only
+    const bank = await request(app)
+      .get("/api/v1/questions")
+      .set("Authorization", authHeader(instructor.userId));
+    expect(bank.body.questions.map((q: { questionId: number }) => q.questionId)).toEqual([copyId]);
   });
 
   it("returns 409 while a live lesson or a course under review uses it, but not a draft", async () => {
@@ -468,12 +485,12 @@ describe("DELETE /api/v1/questions/:questionId", () => {
     expect(links).toHaveLength(0);
   });
 
-  it("returns 409 once learners have answered it", async () => {
+  it("takes an answered question out of its quizzes but keeps it for the learners' answers", async () => {
     const { user: instructor } = await createTestUser({ role: "instructor" });
     const { user: learner } = await createTestUser();
     const course = await createTestCourse({ instructorId: instructor.userId });
     const lesson = await createTestLesson({ courseId: course.courseId });
-    const { question } = await createAnsweredQuiz({
+    const { quiz, question } = await createAnsweredQuiz({
       lessonId: lesson.lessonId,
       createdById: instructor.userId,
       learnerId: learner.userId,
@@ -483,6 +500,8 @@ describe("DELETE /api/v1/questions/:questionId", () => {
       .delete(`/api/v1/questions/${question.questionId}`)
       .set("Authorization", authHeader(instructor.userId));
 
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
+    expect(await db.orm.public.QuizQuestions.where({ quizId: quiz.quizId }).all()).toEqual([]);
+    expect(await db.orm.public.Questions.first({ questionId: question.questionId })).not.toBeNull();
   });
 });

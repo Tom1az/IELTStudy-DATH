@@ -344,7 +344,7 @@ describe("PATCH /api/v1/quizzes/:quizId", () => {
     expect(res.status).toBe(403);
   });
 
-  it("returns 409 on a live lesson, a course under review, and once learners have attempted it", async () => {
+  it("returns 409 on a live lesson or a course under review, and changes a quiz learners have taken", async () => {
     const live = await setUp("approved");
     const liveQuiz = await createTestQuiz({
       createdById: live.instructor.userId,
@@ -384,11 +384,23 @@ describe("PATCH /api/v1/quizzes/:quizId", () => {
       createdById: draft.instructor.userId,
       learnerId: learner.userId,
     });
+    // A quiz learners have taken changes too; its past attempts keep their questions
     const afterAttempt = await request(app)
       .patch(`/api/v1/quizzes/${attempted.quizId}`)
       .set("Authorization", authHeader(draft.instructor.userId))
-      .send({ title: "Changed" });
-    expect(afterAttempt.status).toBe(409);
+      .send({ title: "Changed", questionIds: draft.questionIds });
+    expect(afterAttempt.status).toBe(200);
+    const [past] = await db.orm.public.QuizAttempts.where({ quizId: attempted.quizId }).all();
+    const review = await request(app)
+      .get(`/api/v1/attempts/${past!.attemptId}`)
+      .set("Authorization", authHeader(learner.userId));
+    expect(review.body.result.responses).toMatchObject([
+      { questionText: "The sky is green.", isCorrect: true },
+    ]);
+    const deleted = await request(app)
+      .delete(`/api/v1/quizzes/${attempted.quizId}`)
+      .set("Authorization", authHeader(draft.instructor.userId));
+    expect(deleted.status).toBe(409);
   });
 });
 
