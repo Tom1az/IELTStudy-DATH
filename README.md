@@ -12,12 +12,13 @@ CO3103 Programming Integration Project (Software Engineering), semester 261, HCM
 
 1. [What it does](#1-what-it-does)
 2. [Run it on your machine](#2-run-it-on-your-machine)
-3. [How the code is organised](#3-how-the-code-is-organised)
-4. [How the adaptive part works](#4-how-the-adaptive-part-works)
-5. [Tests](#5-tests)
-6. [Documentation](#6-documentation)
-7. [Team](#7-team)
-8. [Third-party services](#8-third-party-services)
+3. [Deploy: sync the Supabase database and Render](#3-deploy-sync-the-supabase-database-and-render)
+4. [How the code is organised](#4-how-the-code-is-organised)
+5. [How the adaptive part works](#5-how-the-adaptive-part-works)
+6. [Tests](#6-tests)
+7. [Documentation](#7-documentation)
+8. [Team](#8-team)
+9. [Third-party services](#9-third-party-services)
 
 ---
 
@@ -76,7 +77,77 @@ Log in at <http://localhost:3001> with the password you put in `SEED_PASSWORD`:
 Uploads need Supabase keys and email needs a Brevo key. Without them everything else works, and
 the password-reset link is printed in the backend's terminal instead of being emailed.
 
-## 3. How the code is organised
+## 3. Deploy: sync the Supabase database and Render
+
+The API runs on Render (Docker, `render.yaml`) and uses a PostgreSQL database on Supabase.
+Production follows `main` and staging follows `develop`; each has its own Supabase project and its
+own Render service. The full one-time setup (Vercel, Brevo, GitHub secrets) is in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). This section covers the two steps you repeat.
+
+### 3.1 Sync the database on Supabase
+
+Use the **session pooler** connection string (Supabase → Connect → Session pooler). The direct
+connection is IPv6 only and does not work from GitHub runners or most home networks.
+
+```bash
+cd backend
+export DATABASE_URL="<session pooler url>"
+
+# Apply every migration in backend/migrations/ that the database doesn't have yet
+npx prisma db migrate --db "$DATABASE_URL" --yes
+
+# First time only, on an empty database (it refuses to run on one that already has data)
+SEED_PASSWORD="<at least 8 characters>" npm run seed
+SEED_PASSWORD="<same password>" npm run seed:demo      # optional, demo learners and history
+
+# On a database seeded earlier, when the seed content has changed
+npm run seed:mock-tests      # adds the IELTS test courses it doesn't have yet
+npm run seed:sync-content    # updates questions, recordings and mock-test texts in place
+```
+
+All of these are safe to run twice: migrations already applied are skipped, `seed:mock-tests`
+skips a course whose title exists, and `seed:sync-content` keeps accounts and learning history.
+
+You rarely need to migrate by hand: once CD is turned on, every deploy migrates the database
+**before** the new API starts (`.github/workflows/cd.yml` for `main`, `cd-staging.yml` for
+`develop`, which also seeds an empty staging database once). Run the commands above when you set
+up a new Supabase project, or to add new seed content to a database that already has data.
+
+To add a schema change: edit `backend/src/prisma/schema.prisma`, create the migration locally
+with `npm run db:migrate`, and commit the new folder in `backend/migrations/`. CI checks that
+every migration applies to an empty database.
+
+### 3.2 Deploy the API on Render
+
+1. **First time:** Render → New → Blueprint → pick this repository. `render.yaml` creates
+   `ieltstudy-backend` (branch `main`) and `ieltstudy-backend-staging` (branch `develop`), both in
+   Singapore on the free plan. Fill in the variables it asks for:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | the Supabase session pooler URL (from 3.1) |
+   | `JWT_SECRET` | a long random string, different for each service |
+   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET` | Supabase → Project Settings → API, and the private bucket (`media`) |
+   | `APP_URL` | the website's URL, no trailing slash |
+   | `MAIL_API_KEY`, `MAIL_FROM` | from Brevo; leave empty to only log emails |
+   | `CORS_ORIGINS` | empty (the website calls the API through its `/api/v1` proxy) |
+   | `TRUST_PROXY` | `2`, already set by the Blueprint |
+
+2. **Each deploy:** automatic deploys are off (`autoDeployTrigger: "off"`), so a push alone does
+   nothing. After CI passes, CD migrates the database (3.1) and then calls the service's Deploy
+   Hook (secrets `RENDER_BACKEND_DEPLOY_HOOK` and `RENDER_STAGING_DEPLOY_HOOK`). To deploy by
+   hand, sync the database first, then press **Manual Deploy** on the service or run
+   `curl -X POST "<deploy hook url>"`. Never deploy code whose migrations are not applied yet.
+3. **Check it:** open `https://<service>.onrender.com/health`. It answers 200 when the API is up
+   and 503 when it can't reach the database (usually a wrong `DATABASE_URL`, or a paused Supabase
+   project). Render uses the same path as its health check.
+
+On the free plan the service sleeps after 15 minutes without traffic and needs about a minute to
+wake up. `.github/workflows/keep-alive.yml` pings `/health` every 10 minutes once the repository
+variable `KEEPALIVE_URL` is set to the production URL; that also keeps the free Supabase project
+from pausing. Point it at production only: 750 free hours a month cover one always-on service.
+
+## 4. How the code is organised
 
 ```
 backend/                 REST API: Express + TypeScript, Prisma 8, PostgreSQL
@@ -90,6 +161,7 @@ backend/                 REST API: Express + TypeScript, Prisma 8, PostgreSQL
   src/docs/openapi.yaml  the API contract (Swagger UI at /api-docs)
   migrations/            database migrations
   ml/                    offline pyBKT fitting for the adaptive module (Python, not in the API image)
+  media-gen/             builds the seed courses' recordings and videos (Python, not in the API image)
 frontend/                Website: Next.js 14 + Tailwind CSS
   src/app/               one folder per page (learner site, instructor studio, admin panel)
   src/components/        reusable UI: layout, quiz player, studio editors, learning, community
@@ -111,7 +183,7 @@ Browser ──► Next.js website ──/api/v1──► Express API ──► P
                                               └── bkt-params.json ◄── backend/ml/fit_bkt.py (pyBKT, EdNet)
 ```
 
-## 4. How the adaptive part works
+## 5. How the adaptive part works
 
 1. **Placement quiz.** 30 questions cover the four skills. Every question is tagged with the
    micro-skills it tests and a weight for each (the *Q-matrix*). The answers give every skill a
@@ -132,7 +204,7 @@ Browser ──► Next.js website ──/api/v1──► Express API ──► P
 The submit, the BKT update and the new recommendations are saved in one database transaction,
 and `GET /recommendations` answers in a few milliseconds (target: under 300 ms).
 
-## 5. Tests
+## 6. Tests
 
 | What | Command | Where |
 | --- | --- | --- |
@@ -144,7 +216,7 @@ and `GET /recommendations` answers in a few milliseconds (target: under 300 ms).
 GitHub Actions runs all of them on every push and pull request, checks that every migration
 applies to an empty database, and starts the Docker image (`.github/workflows/ci.yml`).
 
-## 6. Documentation
+## 7. Documentation
 
 | Document | Read it for |
 | --- | --- |
@@ -157,7 +229,7 @@ applies to an empty database, and starts the Docker image (`.github/workflows/ci
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Phases, decisions and what is done |
 | [`docs/archive/`](docs/archive/) | Earlier planning documents |
 
-## 7. Team
+## 8. Team
 
 | Member | Role |
 | --- | --- |
@@ -168,7 +240,7 @@ applies to an empty database, and starts the Docker image (`.github/workflows/ci
 | Bùi Trung Hải | BKT engine, recommender, pyBKT model |
 | Trần Minh Tâm | DevOps: email, migrations, CI, security, staging |
 
-## 8. Third-party services
+## 9. Third-party services
 
 | Service / library | Used for |
 | --- | --- |

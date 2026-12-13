@@ -28,3 +28,9 @@ __pycache__/
 
 # Uploads kept on this machine in local development without Supabase
 backend/uploads/
+
+# Vietnamese copy of the course brief: has the same student names, IDs and emails as the PDF
+proposal_VI.md
+
+# Agent skill packs installed locally (Prisma skills for other AI tools)
+backend/.agents/

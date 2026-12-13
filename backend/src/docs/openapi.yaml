@@ -2333,7 +2333,8 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example:
-            error: { message: "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it" }
+            error:
+              message: "The course is waiting for an admin's review, so it is locked. Withdraw it to draft to edit it"
     TooManyRequests:
       description: Too many attempts from this address; try again later
       content:
