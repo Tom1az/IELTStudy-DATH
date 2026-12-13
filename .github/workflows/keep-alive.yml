@@ -1,0 +1,27 @@
+name: Keep alive
+
+# Render's free plan puts a service to sleep after 15 minutes without traffic. This pings /health
+# every 10 minutes so the API stays awake. /health also queries the database, which keeps the free
+# Supabase project from pausing. Stays off until the repository variable KEEPALIVE_URL is set, e.g.
+# https://ieltstudy-backend.onrender.com (no trailing slash). Ping production only: the free plan
+# gives 750 instance hours a month, which covers one always-on service but not two.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.KEEPALIVE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # A cold start takes about a minute, so allow for it and retry once before failing
+      - name: Ping /health
+        env:
+          URL: ${{ vars.KEEPALIVE_URL }}
+        run: |
+          curl --fail --silent --show-error --max-time 90 --retry 2 --retry-delay 5 \
+            --retry-all-errors "$URL/health" > /dev/null
