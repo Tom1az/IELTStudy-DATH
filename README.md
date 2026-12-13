@@ -41,8 +41,9 @@ You need **Node.js 26** (the version is in `.node-version`) and **PostgreSQL 15 
 Python is only needed to re-fit the BKT parameters.
 
 ```bash
-# 1. Get the code and install the packages
-git clone <repository-url> && cd DATH_new
+# 1. Get the code and install the packages. The last argument names the folder;
+#    if you cloned it under another name, cd into that folder instead.
+git clone https://github.com/Tom1az/IELTStudy-DATH.git ieltstudy && cd ieltstudy
 cd backend && npm install && cd ../frontend && npm install && cd ..
 
 # 2. Create two empty databases: one to use, one that the tests wipe
